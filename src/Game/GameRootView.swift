@@ -1,5 +1,6 @@
 import SwiftUI
 import SceneKit
+import UIKit
 
 struct GameRootView: View {
     @StateObject private var controller = GameController()
@@ -7,9 +8,27 @@ struct GameRootView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+
+            // Live 3D arena behind both the menus and the battle HUD.
             SceneViewRepresentable(scene: controller.scene)
                 .ignoresSafeArea()
-            HUDView(controller: controller)
+
+            switch controller.screen {
+            case .battle:
+                HUDView(controller: controller)
+            case .menu:
+                MainMenuView(controller: controller)
+            case .modes:
+                ModesView(controller: controller)
+            case .story:
+                StorySelectView(controller: controller)
+            case .team:
+                TeamSelectView(controller: controller)
+            case .disk:
+                DiskView(controller: controller)
+            case .settings:
+                SettingsView(controller: controller)
+            }
         }
         .onAppear {
             controller.startEngine()
@@ -18,7 +37,7 @@ struct GameRootView: View {
     }
 }
 
-/// Hosts the native SceneKit renderer (Metal backed, 60 fps).
+/// Hosts the native SceneKit renderer (Metal backed; 120 fps on ProMotion, 60 fps otherwise).
 struct SceneViewRepresentable: UIViewRepresentable {
     let scene: SCNScene
 
@@ -29,7 +48,7 @@ struct SceneViewRepresentable: UIViewRepresentable {
         view.backgroundColor = .black
         view.isPlaying = true
         view.rendersContinuously = true
-        view.preferredFramesPerSecond = 60
+        view.preferredFramesPerSecond = UIScreen.main.maximumFramesPerSecond >= 120 ? 120 : 60
         view.antialiasingMode = .multisampling4X
         view.autoenablesDefaultLighting = false
         view.allowsCameraControl = false

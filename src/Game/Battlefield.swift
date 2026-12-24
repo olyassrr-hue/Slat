@@ -428,7 +428,11 @@ final class FighterRig {
     // MARK: Retint
 
     func applyUnit(_ unit: SquadUnit) {
-        retint(body: unit.bodyColor, coat: unit.coatColor, accent: unit.accentColor, aura: unit.auraColor)
+        applyPalette(body: unit.bodyColor, coat: unit.coatColor, accent: unit.accentColor, aura: unit.auraColor)
+    }
+
+    func applyPalette(body bodyColor: UIColor, coat coatColor: UIColor, accent accentColor: UIColor, aura auraColor: UIColor) {
+        retint(body: bodyColor, coat: coatColor, accent: accentColor, aura: auraColor)
     }
 
     private func retint(body bodyColor: UIColor, coat coatColor: UIColor, accent accentColor: UIColor, aura auraColor: UIColor) {
@@ -614,6 +618,18 @@ final class Battlefield {
     private var shakeAmount: Float = 0
     private var lastBossTarget = CombatRules.startBoss
     private var bossMove: Float = 0
+    private var drama: Float = 0
+    private var dramaTarget: Float = 0
+    private var breakables: [SCNNode] = []
+
+    // Stage materials (retinted per stage theme)
+    private let floorMaterial = MaterialLibrary.shared.constant(UIColor(red: 0.07, green: 0.07, blue: 0.16, alpha: 1))
+    private let discMaterial = MaterialLibrary.shared.constant(UIColor(red: 0.11, green: 0.09, blue: 0.24, alpha: 1))
+    private let ringMaterial = MaterialLibrary.shared.constant(UIColor(red: 0.55, green: 0.35, blue: 1.0, alpha: 1))
+    private let innerRingMaterial = MaterialLibrary.shared.constant(UIColor(red: 0.25, green: 0.7, blue: 0.95, alpha: 1))
+    private let glowMaterial = MaterialLibrary.shared.constant(UIColor(red: 0.5, green: 0.3, blue: 1.0, alpha: 1))
+    private let windowMaterial = MaterialLibrary.shared.constant(UIColor(red: 0.95, green: 0.3, blue: 0.6, alpha: 1))
+    private let haloMaterial = MaterialLibrary.shared.constant(UIColor(red: 0.95, green: 0.75, blue: 0.35, alpha: 1))
 
     init(unit: SquadUnit) {
         let skin = UIColor(red: 0.96, green: 0.80, blue: 0.68, alpha: 1)
@@ -674,25 +690,25 @@ final class Battlefield {
         let lib = MaterialLibrary.shared
 
         let floorGeo = SCNBox(width: 10, height: 0.1, length: 14, chamferRadius: 0)
-        floorGeo.materials = [lib.constant(UIColor(red: 0.07, green: 0.07, blue: 0.16, alpha: 1))]
+        floorGeo.materials = [floorMaterial]
         let floor = SCNNode(geometry: floorGeo)
         floor.position = SCNVector3(0, -0.05, -1.5)
         scene.rootNode.addChildNode(floor)
 
         let discGeo = SCNCylinder(radius: 2.55, height: 0.05)
-        discGeo.materials = [lib.constant(UIColor(red: 0.11, green: 0.09, blue: 0.24, alpha: 1))]
+        discGeo.materials = [discMaterial]
         let disc = SCNNode(geometry: discGeo)
         disc.position = SCNVector3(0, 0.02, -0.35)
         scene.rootNode.addChildNode(disc)
 
         let ringGeo = SCNTorus(ringRadius: 2.55, pipeRadius: 0.035)
-        ringGeo.materials = [lib.constant(UIColor(red: 0.55, green: 0.35, blue: 1.0, alpha: 1))]
+        ringGeo.materials = [ringMaterial]
         let ring = SCNNode(geometry: ringGeo)
         ring.position = SCNVector3(0, 0.06, -0.35)
         scene.rootNode.addChildNode(ring)
 
         let innerRingGeo = SCNTorus(ringRadius: 1.6, pipeRadius: 0.018)
-        innerRingGeo.materials = [lib.constant(UIColor(red: 0.25, green: 0.7, blue: 0.95, alpha: 1))]
+        innerRingGeo.materials = [innerRingMaterial]
         let innerRing = SCNNode(geometry: innerRingGeo)
         innerRing.position = SCNVector3(0, 0.06, -0.35)
         scene.rootNode.addChildNode(innerRing)
@@ -701,7 +717,7 @@ final class Battlefield {
         let pillarGeo = SCNCylinder(radius: 0.16, height: 3.6)
         pillarGeo.materials = [lib.constant(UIColor(red: 0.09, green: 0.08, blue: 0.2, alpha: 1))]
         let glowGeo = SCNBox(width: 0.06, height: 2.6, length: 0.06, chamferRadius: 0.02)
-        glowGeo.materials = [lib.constant(UIColor(red: 0.5, green: 0.3, blue: 1.0, alpha: 1))]
+        glowGeo.materials = [glowMaterial]
         let pillarSpots: [(Float, Float)] = [(-3.1, -1.6), (3.1, -1.6), (-2.9, -4.4), (2.9, -4.4)]
         for spot in pillarSpots {
             let pillar = SCNNode(geometry: pillarGeo)
@@ -716,7 +732,7 @@ final class Battlefield {
         let towerGeo = SCNBox(width: 1.1, height: 7.0, length: 1.1, chamferRadius: 0.05)
         towerGeo.materials = [lib.constant(UIColor(red: 0.05, green: 0.05, blue: 0.13, alpha: 1))]
         let windowGeo = SCNBox(width: 0.18, height: 5.0, length: 0.06, chamferRadius: 0.02)
-        windowGeo.materials = [lib.constant(UIColor(red: 0.95, green: 0.3, blue: 0.6, alpha: 1))]
+        windowGeo.materials = [windowMaterial]
         let towers: [(Float, Float, Float)] = [(-3.4, -7.5, 7.5), (-1.5, -9.5, 9.0), (1.3, -10.0, 8.0), (3.6, -8.0, 7.0)]
         for towerSpot in towers {
             let tower = SCNNode(geometry: towerGeo)
@@ -730,11 +746,22 @@ final class Battlefield {
 
         // Golden halo behind the boss
         let haloGeo = SCNTorus(ringRadius: 1.9, pipeRadius: 0.05)
-        haloGeo.materials = [lib.constant(UIColor(red: 0.95, green: 0.75, blue: 0.35, alpha: 1))]
+        haloGeo.materials = [haloMaterial]
         let halo = SCNNode(geometry: haloGeo)
         halo.position = SCNVector3(0, 3.0, -6.2)
         halo.eulerAngles = SCNVector3(1.2, 0, 0)
         scene.rootNode.addChildNode(halo)
+
+        // Breakable stage props: they shatter on clashes, armor breaks and ultimates.
+        let crateGeo = SCNBox(width: 0.4, height: 0.4, length: 0.4, chamferRadius: 0.04)
+        crateGeo.materials = [lib.cel(UIColor(red: 0.32, green: 0.28, blue: 0.52, alpha: 1))]
+        let crateSpots: [(Float, Float)] = [(-2.15, 0.4), (2.15, 0.4), (-2.25, -1.9), (2.25, -1.9), (-1.5, 0.65), (1.5, 0.65)]
+        for spot in crateSpots {
+            let crate = SCNNode(geometry: crateGeo)
+            crate.position = SCNVector3(spot.0, 0.2, spot.1)
+            scene.rootNode.addChildNode(crate)
+            breakables.append(crate)
+        }
     }
 
     private func buildLights() {
@@ -779,12 +806,53 @@ final class Battlefield {
         boss.root.simdPosition = bossPos
         player.root.eulerAngles = SCNVector3(0, playerYaw, 0)
         boss.root.eulerAngles = SCNVector3(0, bossYaw, 0)
+        drama = 0
+        dramaTarget = 0
         cameraNode.position = cameraBase
         cameraNode.eulerAngles = cameraBaseEuler
+        for crate in breakables where crate.parent == nil {
+            scene.rootNode.addChildNode(crate)
+        }
     }
 
     func applyUnit(_ unit: SquadUnit) {
         player.applyUnit(unit)
+    }
+
+    /// Retints the arena and the boss for the current stage theme.
+    func applyStage(_ spec: StageSpec) {
+        let theme = spec.theme
+        floorMaterial.diffuse.contents = theme.floorColor
+        discMaterial.diffuse.contents = theme.floorColor
+        ringMaterial.diffuse.contents = theme.ringColor
+        innerRingMaterial.diffuse.contents = theme.accentColor
+        glowMaterial.diffuse.contents = theme.ringColor
+        windowMaterial.diffuse.contents = theme.accentColor
+        haloMaterial.diffuse.contents = theme.accentColor
+        scene.fogColor = theme.fogColor
+        scene.background.contents = theme.fogColor
+        boss.applyPalette(
+            body: UIColor(red: 0.14, green: 0.05, blue: 0.10, alpha: 1),
+            coat: UIColor(red: 0.07, green: 0.02, blue: 0.06, alpha: 1),
+            accent: theme.accentColor,
+            aura: theme.bossAura
+        )
+    }
+
+    /// 0 = normal over-the-shoulder camera, 1 = tight dramatic zoom (clash / ultimate).
+    func setDrama(_ value: Float) {
+        dramaTarget = max(0, min(1, value))
+    }
+
+    /// Destroys one breakable stage prop with sparks and a manga decal.
+    func shatterBreakable() {
+        guard let node = breakables.first(where: { $0.parent != nil }) else { return }
+        let pos = node.position
+        let gold = UIColor(red: 1.0, green: 0.85, blue: 0.4, alpha: 1)
+        spawnSpark(at: SCNVector3(pos.x, 0.45, pos.z), color: gold, bossHit: true)
+        spawnSpark(at: SCNVector3(pos.x + 0.15, 0.3, pos.z + 0.1), color: UIColor(red: 0.8, green: 0.5, blue: 1.0, alpha: 1), bossHit: false)
+        spawnDecal(text: "バキッ", at: SCNVector3(pos.x, 1.0, pos.z), color: gold, width: 1.1, hold: 0.2)
+        node.removeFromParentNode()
     }
 
     func setPlayerStandGlow(_ value: Float) {
@@ -854,17 +922,21 @@ final class Battlefield {
         player.tick(dt: dt, time: elapsed, move: min(1, playerMoving), attacking: playerBarraging)
         boss.tick(dt: bossFrozen ? 0 : dt, time: bossClock, move: bossMove, attacking: false)
 
-        // Camera shake
+        // Camera: over-the-shoulder drift + dramatic zoom + shake
+        drama += (dramaTarget - drama) * min(1, fdt * 4)
+        let shoulder = playerDisplay.x * 0.22
+        var camX = cameraBase.x + shoulder
+        var camY = cameraBase.y + drama * 0.3
+        var camZ = cameraBase.z - drama * 1.8
+        var roll: Float = 0
         if shakeAmount > 0.001 {
             shakeAmount = max(0, shakeAmount - fdt * 2.4)
-            let sx = Float.random(in: -1...1) * shakeAmount * 0.18
-            let sy = Float.random(in: -1...1) * shakeAmount * 0.14
-            cameraNode.position = SCNVector3(cameraBase.x + sx, cameraBase.y + sy, cameraBase.z)
-            cameraNode.eulerAngles = SCNVector3(cameraBaseEuler.x + sy * 0.15, cameraBaseEuler.y, cameraBaseEuler.z + sx * 0.2)
-        } else {
-            cameraNode.position = cameraBase
-            cameraNode.eulerAngles = cameraBaseEuler
+            camX += Float.random(in: -1...1) * shakeAmount * 0.18
+            camY += Float.random(in: -1...1) * shakeAmount * 0.14
+            roll = Float.random(in: -1...1) * shakeAmount * 0.04
         }
+        cameraNode.position = SCNVector3(camX, camY, camZ)
+        cameraNode.eulerAngles = SCNVector3(cameraBaseEuler.x + drama * 0.04, playerDisplay.x * -0.045, roll)
     }
 
     // MARK: Effects

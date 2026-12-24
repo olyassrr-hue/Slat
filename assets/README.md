@@ -5,8 +5,8 @@ runtime-loaded data. Nothing is downloaded at build time.
 
 | Path | Used by | Purpose |
 | --- | --- | --- |
-| `shaders/cel-light.metal` | `MaterialLibrary.cel(_:)` | SceneKit `lightingModel` shader modifier: 3-band cel ramp + rim light. |
-| `shaders/time-stop.metal` | `MaterialLibrary.setTimeStop(_:)` | SceneKit `fragment` shader modifier: cold, desaturated "time frozen" look. |
+| `shaders/cel-light.metal` | `MaterialLibrary.cel(_:)` | SceneKit `lightingModel` shader modifier: 3-band cel ramp, ink hatching, rim light and fresnel outline. |
+| `shaders/time-stop.metal` | `MaterialLibrary.setTimeStop(_:)` | SceneKit `fragment` shader modifier: negative / inverted hue with a cold blue grade for frozen time. Scanlines and the timer are drawn in SwiftUI (`TimeStopTint`). |
 | `characters/placeholder_rigs.json` | `ProceduralFigure` / `RigBlueprint` | Per-character blueprint (height, coat length, hair style) for the procedural capsule/cone/sphere meshes. |
 | `sfx/decal_styles.json` | reference | Manga SFX text catalog. |
 | `sfx/*.svg` | reference | Manga SFX decal art. In-engine 3D decals are drawn at runtime by `DecalFactory` (Core Graphics text, black outline) and HUD callouts by `MangaCalloutView`. |

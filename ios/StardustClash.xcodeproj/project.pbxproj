@@ -15,6 +15,9 @@
 		7C6B1D7121D6C495D21D8A8A /* GameRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1E7F34A69C0B157CB6E9B5 /* GameRootView.swift */; };
 		4A0825A9133BEA66F067DFFB /* HUDView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6073C46BC63D6CA8339735F /* HUDView.swift */; };
 		F7525C2A8853E9E3DC65792E /* HUDControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4178ED29293D270AAC501EE /* HUDControls.swift */; };
+		E3D1091E92FFEFFD57E50C15 /* InputSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = BABE8D8BEF330AFB451D88E5 /* InputSystem.swift */; };
+		9602F83998EFF8E3E3FBB10D /* Progression.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C1435E371B60B68B3D63022 /* Progression.swift */; };
+		28F4F3C21523960FD0921AA3 /* MenuViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F75722670221EB68A9605BDA /* MenuViews.swift */; };
 		DDC13C495A4C1957CA821794 /* cel-light.metal in Resources */ = {isa = PBXBuildFile; fileRef = FE1D4880C85233EC4F01A440 /* cel-light.metal */; };
 		59BEE4EE24A406F6F4846955 /* time-stop.metal in Resources */ = {isa = PBXBuildFile; fileRef = 459C8F9BF0EB0F2F6B2CDC06 /* time-stop.metal */; };
 		B6F702A8F328CF139C13A6DD /* placeholder_rigs.json in Resources */ = {isa = PBXBuildFile; fileRef = 3323A26BAB58B9C5ADB21D8F /* placeholder_rigs.json */; };
@@ -36,6 +39,9 @@
 		DA1E7F34A69C0B157CB6E9B5 /* GameRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GameRootView.swift"; sourceTree = "<group>"; };
 		F6073C46BC63D6CA8339735F /* HUDView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HUDView.swift"; sourceTree = "<group>"; };
 		D4178ED29293D270AAC501EE /* HUDControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HUDControls.swift"; sourceTree = "<group>"; };
+		BABE8D8BEF330AFB451D88E5 /* InputSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "InputSystem.swift"; sourceTree = "<group>"; };
+		2C1435E371B60B68B3D63022 /* Progression.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Progression.swift"; sourceTree = "<group>"; };
+		F75722670221EB68A9605BDA /* MenuViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MenuViews.swift"; sourceTree = "<group>"; };
 		FE1D4880C85233EC4F01A440 /* cel-light.metal */ = {isa = PBXFileReference; lastKnownFileType = text; path = "cel-light.metal"; sourceTree = "<group>"; };
 		459C8F9BF0EB0F2F6B2CDC06 /* time-stop.metal */ = {isa = PBXFileReference; lastKnownFileType = text; path = "time-stop.metal"; sourceTree = "<group>"; };
 		3323A26BAB58B9C5ADB21D8F /* placeholder_rigs.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "placeholder_rigs.json"; sourceTree = "<group>"; };
@@ -61,10 +67,15 @@
 		C1541713450CBBA1DB8ACFF6 /* Game */ = {isa = PBXGroup; children = (
 				396C104E52582D5DE4C53CD1 /* CombatRules.swift */,
 				5A51086D90C37C1237095D41 /* StandState.swift */,
+				BABE8D8BEF330AFB451D88E5 /* InputSystem.swift */,
+				2C1435E371B60B68B3D63022 /* Progression.swift */,
 				D991FBB95CCA11570E76D092 /* GameController.swift */,
 				82D89446CD9E790F5D71DA92 /* Battlefield.swift */,
 				DA1E7F34A69C0B157CB6E9B5 /* GameRootView.swift */,
 			); path = Game; sourceTree = "<group>"; };
+		2DF2EC9BDE3B47EC8EAA2AD8 /* Menu */ = {isa = PBXGroup; children = (
+				F75722670221EB68A9605BDA /* MenuViews.swift */,
+			); path = Menu; sourceTree = "<group>"; };
 		9FA1BF4BDFBAE9C24024EA41 /* HUD */ = {isa = PBXGroup; children = (
 				F6073C46BC63D6CA8339735F /* HUDView.swift */,
 				D4178ED29293D270AAC501EE /* HUDControls.swift */,
@@ -87,6 +98,7 @@
 		8AEA108AFA324D300714F844 /* src */ = {isa = PBXGroup; children = (
 				9D29F870EB30C71B8BD4EB04 /* App */,
 				C1541713450CBBA1DB8ACFF6 /* Game */,
+				2DF2EC9BDE3B47EC8EAA2AD8 /* Menu */,
 				9FA1BF4BDFBAE9C24024EA41 /* HUD */,
 			); name = src; path = "../src"; sourceTree = "<group>"; };
 		D2AF894B81F05AA9000E1C7E /* assets */ = {isa = PBXGroup; children = (
@@ -184,6 +196,9 @@
 				7C6B1D7121D6C495D21D8A8A /* GameRootView.swift in Sources */,
 				4A0825A9133BEA66F067DFFB /* HUDView.swift in Sources */,
 				F7525C2A8853E9E3DC65792E /* HUDControls.swift in Sources */,
+				E3D1091E92FFEFFD57E50C15 /* InputSystem.swift in Sources */,
+				9602F83998EFF8E3E3FBB10D /* Progression.swift in Sources */,
+				28F4F3C21523960FD0921AA3 /* MenuViews.swift in Sources */,
 			); runOnlyForDeploymentPostprocessing = 0; }
 /* End PBXSourcesBuildPhase section */
 

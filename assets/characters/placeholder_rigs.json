@@ -4,6 +4,10 @@
     { "key": "jotaro", "heightScale": 1.0, "coatLength": 0.9, "hair": "cap", "ghost": true },
     { "key": "polnareff", "heightScale": 0.98, "coatLength": 0.35, "hair": "tower", "ghost": true },
     { "key": "kakyoin", "heightScale": 0.96, "coatLength": 0.6, "hair": "long", "ghost": true },
+    { "key": "avdol", "heightScale": 1.04, "coatLength": 0.5, "hair": "spiky", "ghost": true },
+    { "key": "fugo", "heightScale": 0.94, "coatLength": 0.45, "hair": "long", "ghost": true },
+    { "key": "koichi", "heightScale": 0.82, "coatLength": 0.4, "hair": "tower", "ghost": true },
+    { "key": "josuke", "heightScale": 0.98, "coatLength": 0.6, "hair": "tower", "ghost": true },
     { "key": "boss", "heightScale": 1.1, "coatLength": 0.25, "hair": "spiky", "ghost": false }
   ]
 }

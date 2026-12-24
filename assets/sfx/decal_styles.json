@@ -1,10 +1,13 @@
 {
   "comment": "Manga SFX decal catalog. The SVG files next to this JSON are the reference art. At runtime DecalFactory (3D billboards) and MangaCalloutView (HUD) draw the same text from CombatRules.swift using the unit's aura color and these accent colors.",
   "styles": [
-    { "id": "ora", "text": "ORA ORA ORA!", "color": "#FFE04A", "file": "ora.svg" },
+    { "id": "ora", "text": "オラオラオラ!", "color": "#FFE04A", "file": "ora.svg" },
     { "id": "muda", "text": "MUDA MUDA!", "color": "#FF3D6E", "file": "muda.svg" },
     { "id": "menacing", "text": "ゴゴゴゴ", "color": "#B388FF", "file": "gogogo.svg" },
     { "id": "clash", "text": "CLASH!!", "color": "#FFD54F", "file": "clash.svg" },
-    { "id": "timeStop", "text": "TIME STOP", "color": "#7FD8FF", "file": "timestop.svg" }
+    { "id": "timeStop", "text": "TIME STOP", "color": "#7FD8FF", "file": "timestop.svg" },
+    { "id": "wryyy", "text": "WRYYY!", "color": "#FF4D7A", "file": "" },
+    { "id": "memetaa", "text": "メメタァ", "color": "#FF7AD9", "file": "" },
+    { "id": "splash", "text": "EMERALD SPLASH!", "color": "#4DFF8C", "file": "" }
   ]
 }
