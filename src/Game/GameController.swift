@@ -202,7 +202,7 @@ final class GameController: NSObject, ObservableObject {
 
     // MARK: - Lifecycle
 
-    init() {
+    override init() {
         let loaded = PlayerProfile.load()
         let units = SquadCatalog.units
         let firstIndex = loaded.team.first ?? 0
@@ -1298,7 +1298,7 @@ final class GameController: NSObject, ObservableObject {
         case .telegraph:
             let remaining = max(0, bossTelegraphDuration - bossStateTime)
             bossTelegraphRemaining = remaining
-            boss.windup = Float(min(1.0, bossStateTime / max(0.01, bossTelegraphDuration - 0.12)))
+            field.boss.windup = Float(min(1.0, bossStateTime / max(0.01, bossTelegraphDuration - 0.12)))
 
             menacingTimer -= dt
             if menacingTimer <= 0 {
