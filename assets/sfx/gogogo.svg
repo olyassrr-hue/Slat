@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" viewBox="0 0 720 360">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#D1B8FF"/>
+      <stop offset="1" stop-color="#6B3DF0"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-4 360 180)">
+    <text x="360" y="220" text-anchor="middle" font-family="'Hiragino Sans', 'Arial Black', sans-serif" font-size="150" font-weight="900" fill="url(#g)" stroke="#000" stroke-width="12" paint-order="stroke">ゴゴゴゴ</text>
+  </g>
+</svg>

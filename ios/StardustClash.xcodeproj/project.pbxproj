@@ -1,0 +1,357 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		15B15957B83320557A4091BE /* StardustClashApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 647DFA6317B137BEA2D4CD48 /* StardustClashApp.swift */; };
+		442B0E32F7F67E2E466A2EE4 /* CombatRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 396C104E52582D5DE4C53CD1 /* CombatRules.swift */; };
+		2472EA0017D78E1BD4F9BF40 /* StandState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A51086D90C37C1237095D41 /* StandState.swift */; };
+		1B747C4BE4D2E0D26288ACC0 /* GameController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D991FBB95CCA11570E76D092 /* GameController.swift */; };
+		4EF9D31E7A6A22B0E8CB5F90 /* Battlefield.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82D89446CD9E790F5D71DA92 /* Battlefield.swift */; };
+		7C6B1D7121D6C495D21D8A8A /* GameRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1E7F34A69C0B157CB6E9B5 /* GameRootView.swift */; };
+		4A0825A9133BEA66F067DFFB /* HUDView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6073C46BC63D6CA8339735F /* HUDView.swift */; };
+		F7525C2A8853E9E3DC65792E /* HUDControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4178ED29293D270AAC501EE /* HUDControls.swift */; };
+		E3D1091E92FFEFFD57E50C15 /* InputSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = BABE8D8BEF330AFB451D88E5 /* InputSystem.swift */; };
+		9602F83998EFF8E3E3FBB10D /* Progression.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C1435E371B60B68B3D63022 /* Progression.swift */; };
+		28F4F3C21523960FD0921AA3 /* MenuViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F75722670221EB68A9605BDA /* MenuViews.swift */; };
+		DDC13C495A4C1957CA821794 /* cel-light.metal in Resources */ = {isa = PBXBuildFile; fileRef = FE1D4880C85233EC4F01A440 /* cel-light.metal */; };
+		59BEE4EE24A406F6F4846955 /* time-stop.metal in Resources */ = {isa = PBXBuildFile; fileRef = 459C8F9BF0EB0F2F6B2CDC06 /* time-stop.metal */; };
+		B6F702A8F328CF139C13A6DD /* placeholder_rigs.json in Resources */ = {isa = PBXBuildFile; fileRef = 3323A26BAB58B9C5ADB21D8F /* placeholder_rigs.json */; };
+		E10CECBE3DC22F2D9559C5E0 /* decal_styles.json in Resources */ = {isa = PBXBuildFile; fileRef = 641C273FD0338E6C9FB851A0 /* decal_styles.json */; };
+		FBF200800061C0B18E284E08 /* ora.svg in Resources */ = {isa = PBXBuildFile; fileRef = 202F85660AD356EA90988FF1 /* ora.svg */; };
+		18E3F1939A20258A87D48AA0 /* muda.svg in Resources */ = {isa = PBXBuildFile; fileRef = B7DEE8A8363686A861897069 /* muda.svg */; };
+		B16584DDEF76D9D03DD4B2EE /* gogogo.svg in Resources */ = {isa = PBXBuildFile; fileRef = 5B480D429D2F6B7846E9F76B /* gogogo.svg */; };
+		9224A90E87DCA1BF8DDB9A1B /* clash.svg in Resources */ = {isa = PBXBuildFile; fileRef = E041E98EFE1E757DB0C6F2CA /* clash.svg */; };
+		1B70CAE6D78036D362300CA3 /* timestop.svg in Resources */ = {isa = PBXBuildFile; fileRef = 30A3E522C942B5A1D6B13643 /* timestop.svg */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		07C898FF4CB882C6C5FA62BE /* StardustClash.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StardustClash.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		647DFA6317B137BEA2D4CD48 /* StardustClashApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StardustClashApp.swift"; sourceTree = "<group>"; };
+		396C104E52582D5DE4C53CD1 /* CombatRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CombatRules.swift"; sourceTree = "<group>"; };
+		5A51086D90C37C1237095D41 /* StandState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StandState.swift"; sourceTree = "<group>"; };
+		D991FBB95CCA11570E76D092 /* GameController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GameController.swift"; sourceTree = "<group>"; };
+		82D89446CD9E790F5D71DA92 /* Battlefield.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Battlefield.swift"; sourceTree = "<group>"; };
+		DA1E7F34A69C0B157CB6E9B5 /* GameRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GameRootView.swift"; sourceTree = "<group>"; };
+		F6073C46BC63D6CA8339735F /* HUDView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HUDView.swift"; sourceTree = "<group>"; };
+		D4178ED29293D270AAC501EE /* HUDControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HUDControls.swift"; sourceTree = "<group>"; };
+		BABE8D8BEF330AFB451D88E5 /* InputSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "InputSystem.swift"; sourceTree = "<group>"; };
+		2C1435E371B60B68B3D63022 /* Progression.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Progression.swift"; sourceTree = "<group>"; };
+		F75722670221EB68A9605BDA /* MenuViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MenuViews.swift"; sourceTree = "<group>"; };
+		FE1D4880C85233EC4F01A440 /* cel-light.metal */ = {isa = PBXFileReference; lastKnownFileType = text; path = "cel-light.metal"; sourceTree = "<group>"; };
+		459C8F9BF0EB0F2F6B2CDC06 /* time-stop.metal */ = {isa = PBXFileReference; lastKnownFileType = text; path = "time-stop.metal"; sourceTree = "<group>"; };
+		3323A26BAB58B9C5ADB21D8F /* placeholder_rigs.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "placeholder_rigs.json"; sourceTree = "<group>"; };
+		641C273FD0338E6C9FB851A0 /* decal_styles.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "decal_styles.json"; sourceTree = "<group>"; };
+		202F85660AD356EA90988FF1 /* ora.svg */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "ora.svg"; sourceTree = "<group>"; };
+		B7DEE8A8363686A861897069 /* muda.svg */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "muda.svg"; sourceTree = "<group>"; };
+		5B480D429D2F6B7846E9F76B /* gogogo.svg */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "gogogo.svg"; sourceTree = "<group>"; };
+		E041E98EFE1E757DB0C6F2CA /* clash.svg */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "clash.svg"; sourceTree = "<group>"; };
+		30A3E522C942B5A1D6B13643 /* timestop.svg */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "timestop.svg"; sourceTree = "<group>"; };
+		907A074006E2C8571BE27962 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
+		CE5CCB5F4A4B94719D236848 /* StardustClash.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "StardustClash.entitlements"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		FD921D16631FA343DA9B7F55 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (
+			); runOnlyForDeploymentPostprocessing = 0; }
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		9D29F870EB30C71B8BD4EB04 /* App */ = {isa = PBXGroup; children = (
+				647DFA6317B137BEA2D4CD48 /* StardustClashApp.swift */,
+			); path = App; sourceTree = "<group>"; };
+		C1541713450CBBA1DB8ACFF6 /* Game */ = {isa = PBXGroup; children = (
+				396C104E52582D5DE4C53CD1 /* CombatRules.swift */,
+				5A51086D90C37C1237095D41 /* StandState.swift */,
+				BABE8D8BEF330AFB451D88E5 /* InputSystem.swift */,
+				2C1435E371B60B68B3D63022 /* Progression.swift */,
+				D991FBB95CCA11570E76D092 /* GameController.swift */,
+				82D89446CD9E790F5D71DA92 /* Battlefield.swift */,
+				DA1E7F34A69C0B157CB6E9B5 /* GameRootView.swift */,
+			); path = Game; sourceTree = "<group>"; };
+		2DF2EC9BDE3B47EC8EAA2AD8 /* Menu */ = {isa = PBXGroup; children = (
+				F75722670221EB68A9605BDA /* MenuViews.swift */,
+			); path = Menu; sourceTree = "<group>"; };
+		9FA1BF4BDFBAE9C24024EA41 /* HUD */ = {isa = PBXGroup; children = (
+				F6073C46BC63D6CA8339735F /* HUDView.swift */,
+				D4178ED29293D270AAC501EE /* HUDControls.swift */,
+			); path = HUD; sourceTree = "<group>"; };
+		FDF67DAA1A0A04A58AD4CAA8 /* shaders */ = {isa = PBXGroup; children = (
+				FE1D4880C85233EC4F01A440 /* cel-light.metal */,
+				459C8F9BF0EB0F2F6B2CDC06 /* time-stop.metal */,
+			); path = shaders; sourceTree = "<group>"; };
+		7B406AB616955E7EBDC9E26B /* characters */ = {isa = PBXGroup; children = (
+				3323A26BAB58B9C5ADB21D8F /* placeholder_rigs.json */,
+			); path = characters; sourceTree = "<group>"; };
+		6C9E414C886FA5F2A2ADE22C /* sfx */ = {isa = PBXGroup; children = (
+				641C273FD0338E6C9FB851A0 /* decal_styles.json */,
+				202F85660AD356EA90988FF1 /* ora.svg */,
+				B7DEE8A8363686A861897069 /* muda.svg */,
+				5B480D429D2F6B7846E9F76B /* gogogo.svg */,
+				E041E98EFE1E757DB0C6F2CA /* clash.svg */,
+				30A3E522C942B5A1D6B13643 /* timestop.svg */,
+			); path = sfx; sourceTree = "<group>"; };
+		8AEA108AFA324D300714F844 /* src */ = {isa = PBXGroup; children = (
+				9D29F870EB30C71B8BD4EB04 /* App */,
+				C1541713450CBBA1DB8ACFF6 /* Game */,
+				2DF2EC9BDE3B47EC8EAA2AD8 /* Menu */,
+				9FA1BF4BDFBAE9C24024EA41 /* HUD */,
+			); name = src; path = "../src"; sourceTree = "<group>"; };
+		D2AF894B81F05AA9000E1C7E /* assets */ = {isa = PBXGroup; children = (
+				FDF67DAA1A0A04A58AD4CAA8 /* shaders */,
+				7B406AB616955E7EBDC9E26B /* characters */,
+				6C9E414C886FA5F2A2ADE22C /* sfx */,
+			); name = assets; path = "../assets"; sourceTree = "<group>"; };
+		F5A0F1955638352D39B684E8 /* StardustClash */ = {isa = PBXGroup; children = (
+				907A074006E2C8571BE27962 /* Info.plist */,
+				CE5CCB5F4A4B94719D236848 /* StardustClash.entitlements */,
+			); path = StardustClash; sourceTree = "<group>"; };
+		608CB4AC2ED7189ABAAB3635 /* Products */ = {isa = PBXGroup; children = (
+				07C898FF4CB882C6C5FA62BE /* StardustClash.app */,
+			); name = Products; sourceTree = "<group>"; };
+		D06BF149B28BAF125286E9D9 /*  */ = {isa = PBXGroup; children = (
+				8AEA108AFA324D300714F844 /* src */,
+				D2AF894B81F05AA9000E1C7E /* assets */,
+				F5A0F1955638352D39B684E8 /* StardustClash */,
+				608CB4AC2ED7189ABAAB3635 /* Products */,
+			); sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		680CA574B080AA4DBB24EC38 /* StardustClash */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3CECA15B3DBFC659D2BB4FC9 /* Build configuration list for PBXNativeTarget "StardustClash" */;
+			buildPhases = (
+				04471EC10C7558224555398C /* Sources */,
+				FD921D16631FA343DA9B7F55 /* Frameworks */,
+				D745B255B402850C1AED247E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = StardustClash;
+			productName = StardustClash;
+			productReference = 07C898FF4CB882C6C5FA62BE /* StardustClash.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		788FC5B97DFC2262D9641360 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1640;
+				LastUpgradeCheck = 1640;
+				TargetAttributes = {
+					680CA574B080AA4DBB24EC38 = {
+						CreatedOnToolsVersion = 16.4;
+					};
+				};
+			};
+			buildConfigurationList = 188F4DE3BD477119A6914C3E /* Build configuration list for PBXProject "StardustClash" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = D06BF149B28BAF125286E9D9;
+			productRefGroup = 608CB4AC2ED7189ABAAB3635 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				680CA574B080AA4DBB24EC38 /* StardustClash */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		D745B255B402850C1AED247E /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (
+				DDC13C495A4C1957CA821794 /* cel-light.metal in Resources */,
+				59BEE4EE24A406F6F4846955 /* time-stop.metal in Resources */,
+				B6F702A8F328CF139C13A6DD /* placeholder_rigs.json in Resources */,
+				E10CECBE3DC22F2D9559C5E0 /* decal_styles.json in Resources */,
+				FBF200800061C0B18E284E08 /* ora.svg in Resources */,
+				18E3F1939A20258A87D48AA0 /* muda.svg in Resources */,
+				B16584DDEF76D9D03DD4B2EE /* gogogo.svg in Resources */,
+				9224A90E87DCA1BF8DDB9A1B /* clash.svg in Resources */,
+				1B70CAE6D78036D362300CA3 /* timestop.svg in Resources */,
+			); runOnlyForDeploymentPostprocessing = 0; }
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		04471EC10C7558224555398C /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
+				15B15957B83320557A4091BE /* StardustClashApp.swift in Sources */,
+				442B0E32F7F67E2E466A2EE4 /* CombatRules.swift in Sources */,
+				2472EA0017D78E1BD4F9BF40 /* StandState.swift in Sources */,
+				1B747C4BE4D2E0D26288ACC0 /* GameController.swift in Sources */,
+				4EF9D31E7A6A22B0E8CB5F90 /* Battlefield.swift in Sources */,
+				7C6B1D7121D6C495D21D8A8A /* GameRootView.swift in Sources */,
+				4A0825A9133BEA66F067DFFB /* HUDView.swift in Sources */,
+				F7525C2A8853E9E3DC65792E /* HUDControls.swift in Sources */,
+				E3D1091E92FFEFFD57E50C15 /* InputSystem.swift in Sources */,
+				9602F83998EFF8E3E3FBB10D /* Progression.swift in Sources */,
+				28F4F3C21523960FD0921AA3 /* MenuViews.swift in Sources */,
+			); runOnlyForDeploymentPostprocessing = 0; }
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		73C05B937DC389870E81BAFD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_BITCODE = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		D8BCC0C52DDFD6826B38F2C8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_BITCODE = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		826960EF122EFEC38E6B3CD9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = StardustClash/StardustClash.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = StardustClash/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.stardustclash;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		165590FE42B8A5570EB238E8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = StardustClash/StardustClash.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = StardustClash/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.stardustclash;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		188F4DE3BD477119A6914C3E /* Build configuration list for PBXProject "StardustClash" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				73C05B937DC389870E81BAFD /* Debug */,
+				D8BCC0C52DDFD6826B38F2C8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		3CECA15B3DBFC659D2BB4FC9 /* Build configuration list for PBXNativeTarget "StardustClash" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				826960EF122EFEC38E6B3CD9 /* Debug */,
+				165590FE42B8A5570EB238E8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+	};
+	rootObject = 788FC5B97DFC2262D9641360 /* Project object */;
+}

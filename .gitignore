@@ -1,0 +1,31 @@
+# Build output
+build/
+dist/
+DerivedData/
+*.xcarchive
+*.ipa
+*.dSYM
+
+# Generated during signed CI exports
+ios/ExportOptions.plist
+ios/ExportOptions.generated.plist
+
+# Xcode user state
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+
+# Signing material must never be committed
+*.p12
+*.pfx
+*.mobileprovision
+*.provisionprofile
+*.cer
+*.certSigningRequest
+*.key
+*.pem
+Signing/
+
+# macOS
+.DS_Store
