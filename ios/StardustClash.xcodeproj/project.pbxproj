@@ -57,7 +57,7 @@
 
 /* Begin PBXFrameworksBuildPhase section */
 		FD921D16631FA343DA9B7F55 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (
-			); runOnlyForDeploymentPostprocessing = 0; }
+			); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -113,7 +113,7 @@
 		608CB4AC2ED7189ABAAB3635 /* Products */ = {isa = PBXGroup; children = (
 				07C898FF4CB882C6C5FA62BE /* StardustClash.app */,
 			); name = Products; sourceTree = "<group>"; };
-		D06BF149B28BAF125286E9D9 /*  */ = {isa = PBXGroup; children = (
+		D06BF149B28BAF125286E9D9 /* Main Group */ = {isa = PBXGroup; children = (
 				8AEA108AFA324D300714F844 /* src */,
 				D2AF894B81F05AA9000E1C7E /* assets */,
 				F5A0F1955638352D39B684E8 /* StardustClash */,
@@ -183,7 +183,7 @@
 				B16584DDEF76D9D03DD4B2EE /* gogogo.svg in Resources */,
 				9224A90E87DCA1BF8DDB9A1B /* clash.svg in Resources */,
 				1B70CAE6D78036D362300CA3 /* timestop.svg in Resources */,
-			); runOnlyForDeploymentPostprocessing = 0; }
+			); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -199,7 +199,7 @@
 				E3D1091E92FFEFFD57E50C15 /* InputSystem.swift in Sources */,
 				9602F83998EFF8E3E3FBB10D /* Progression.swift in Sources */,
 				28F4F3C21523960FD0921AA3 /* MenuViews.swift in Sources */,
-			); runOnlyForDeploymentPostprocessing = 0; }
+			); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
