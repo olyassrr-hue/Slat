@@ -227,7 +227,7 @@ enum ProceduralFigure {
 
         // Long coat (tapers from the shoulders down)
         let coatLength = max(0.2, blueprint.coatLength)
-        let coatGeo = SCNCylinder(radiusTop: 0.25, radiusBottom: 0.37, height: CGFloat(coatLength))
+        let coatGeo = SCNCone(topRadius: 0.25, bottomRadius: 0.37, height: CGFloat(coatLength))
         coatGeo.materials = [coatMat]
         let coatNode = SCNNode(geometry: coatGeo)
         coatNode.position = SCNVector3(0, 1.62 - coatLength / 2, 0)
@@ -278,7 +278,7 @@ enum ProceduralFigure {
 
         switch blueprint.hair {
         case "tower":
-            let towerGeo = SCNCylinder(radiusTop: 0.1, radiusBottom: 0.225, height: 0.52)
+            let towerGeo = SCNCone(topRadius: 0.1, bottomRadius: 0.225, height: 0.52)
             towerGeo.materials = [hairMat]
             let tower = SCNNode(geometry: towerGeo)
             tower.position = SCNVector3(0, 0.3, 0.01)
@@ -314,7 +314,7 @@ enum ProceduralFigure {
             }
 
         default: // "cap"
-            let capGeo = SCNCylinder(radiusTop: 0.215, radiusBottom: 0.228, height: 0.14)
+            let capGeo = SCNCylinder(radius: 0.22, height: 0.14)
             capGeo.materials = [hairMat]
             let cap = SCNNode(geometry: capGeo)
             cap.position = SCNVector3(0, 0.13, 0)
@@ -413,7 +413,7 @@ final class FighterRig {
 
         // All stored properties are set: assemble the node tree.
         root.name = "fighter"
-        root.addChildNode(body)
+        root.addChildNode(self.body)
         root.addChildNode(ringNode)
 
         if let ghost = ghost {
@@ -957,7 +957,7 @@ final class Battlefield {
             SCNAction.scale(to: bossHit ? 1.5 : 1.0, duration: 0.12),
             SCNAction.fadeOut(duration: 0.18)
         ])
-        node.runAction(SCNAction.sequence([pop, SCNAction.removeFromParent()]))
+        node.runAction(SCNAction.sequence([pop, SCNAction.removeFromParentNode()]))
     }
 
     func spawnDecal(text: String, at position: SCNVector3, color: UIColor, width: CGFloat, hold: Double = 0.3) {
@@ -988,7 +988,7 @@ final class Battlefield {
             SCNAction.moveBy(x: 0, y: 0.3, z: 0, duration: 0.26),
             SCNAction.scale(to: 1.25, duration: 0.26)
         ])
-        node.runAction(SCNAction.sequence([popIn, wait, fadeOut, SCNAction.removeFromParent()]))
+        node.runAction(SCNAction.sequence([popIn, wait, fadeOut, SCNAction.removeFromParentNode()]))
     }
 
     // MARK: Math
