@@ -36,12 +36,22 @@ React Native or web canvas anywhere in the project.
   rush-clash triggers.
 
 ### Camera and visuals
-- Cel shader with ramp quantization, ink hatching, rim light and fresnel outline; Time Stop shader
-  with negative/inverted grade.
-- 3D manga decals in the arena (ゴゴゴゴ, オラオラオラ!, MUDA MUDA, CLASH!!, TIME STOP) plus HUD
-  callouts, hatching overlay, hurt vignette and impact flash.
-- Dynamic over-the-shoulder camera: zoom-in drama during Time Stop, Ultimate and rush clashes,
-  shake on impacts and crates that shatter on heavy hits.
+- Real 3D models: Jotaro + Star Platinum, Polnareff + Silver Chariot, Kakyoin + Hierophant Green,
+  Vampire DIO, and DIO Over Heaven + The World Over Heaven. They are loaded from the bundled GLB
+  files (`src/Game/CharacterModels.swift`) with height normalization, grounding and facing fix;
+  procedural geometry is only the fallback when a file is missing.
+- Shading is pure SceneKit PBR/Blinn materials (no runtime shader modifiers, so no magenta bug):
+  warm key light with shadows, cool rim light, soft fill and ambient, plus a small emission fill
+  and a cold blue multiply/emission tint on all materials during Time Stop.
+- Stands float behind the user's shoulder with a hover bob and lunge forward to punch, so meshes
+  do not clip.
+- 3D manga decals in the arena (ゴゴゴゴ, オラオラオラ!, 無駄無駄無駄!, メメタァ, ズキュゥゥゥン) drawn
+  with a bright fill and thick black outline, plus HUD callouts, hatching overlay, hurt vignette,
+  impact flash, radial slash arcs, burst sparks, shockwave rings, debris and golden lightning.
+- Dynamic over-the-shoulder camera framing both fighters; tight zoom on Time Stop, side-on cut
+  for ORA vs MUDA clashes, a 2+ second orbiting cut for Ultimates, slow orbit on victory,
+  directional camera shake, contact shadows under every fighter and drifting dust motes that
+  take the stage accent color.
 
 ### HUD (9:16 iPhone)
 - Top left: player name, LV, HP bar, SP bar, STAND ON/OFF switch (turns into PARRY NOW).
@@ -49,11 +59,28 @@ React Native or web canvas anywhere in the project.
   gamepad badge.
 - Center top: boss name, layered armor pips, phase, 3-zone HP bar, status chips and wind-up
   telegraph bar.
-- Lower center: dialogue subtitle box.
-- Bottom left: star-motif 3D virtual joystick, 3 squad portraits with HP rings and swap state.
-- Bottom center: DODGE, STAND, SWAP.
-- Bottom right: ORA button, STAND RUSH, TIME STOP with timer/cooldown, HEAVY CLASH and the glowing
-  ULTIMATE button.
+- Dialogue subtitle box: ink and gold, placed ABOVE the bottom control zone (joystick, DODGE,
+  ULTIMATE) with real safe-area insets.
+- Bottom left: 3 squad swap tiles with HP pips stacked above the star joystick.
+- Bottom center: DODGE, STAND, SWAP in a separate column (no overlap with the portraits).
+- Bottom right: compact ULTIMATE pill, PARRY / kit skill / TIME STOP buttons and the ORA button.
+- Controls use a translucent ink + antique-gold frame with Araki-style corner brackets and crisp
+  typography; the 3D fighters stay the centerpiece.
+
+### Character kits
+- **Jotaro & Star Platinum:** ORA barrage, Star Finger (kit button), Time Stop with queued damage.
+- **Polnareff & Silver Chariot:** rapid thrusts, ARMOR OFF speed toggle (kit button), Shooting
+  Star dash (DODGE).
+- **Kakyoin & Hierophant Green:** Emerald Splash projectiles and an Emerald Barrier zone (kit
+  button) that interrupts boss rush dashes.
+- **Vampire DIO & The World:** knife volley (kit button), passive regeneration, Road Roller /
+  Time Stop punish, also the Part 1 and Part 3 boss.
+- **DIO Over Heaven & The World Over Heaven:** Reality Overwrite golden-lightning heavy attack,
+  playable and the raid / duel / tower / dungeon boss with telegraphed boss ultimates (lightning,
+  knife volleys, rush dashes).
+- Boss fights now have anticipation wind-ups, active hits, recovery, knockback/stagger, hitstop
+  micro-freezes on heavy hits, clashes and finishers, plus guard-break stagger on armor breaks
+  and tripwires.
 
 ### Modes and metagame
 - **Story campaign:** Parts 1-6 (England, Rome, Cairo, Morioh, Naples, Cape Canaveral), 6 stages
@@ -75,8 +102,15 @@ React Native or web canvas anywhere in the project.
   toggle, Y Stand Rush, LB Time Stop, RT Ultimate, Menu pause.
 
 ## Honest limits
-- Characters, Stands and stages are built from procedural SceneKit geometry (capsules, cones,
-  spheres) and placeholder palettes; there are no imported 3D models, textures or animations.
+- The bundled GLB models are rendered in bind pose: skeletal animation clips are not evaluated
+  and facial/skin weights are ignored. Fighters are animated as rigid bodies (lean, lunge, punch
+  thrust, hit reaction, collapse), and Stands as separate hovering models.
+- Some roster members (Avdol, Fugo, Koichi, Josuke), The World (Vampire DIO's Stand) and several
+  story bosses have no model file and use the procedural fallback.
+- Stage props and textures are still built in code; only the fighters and Stands use imported
+  models.
+- The camera framing and model facing corrections were chosen by calculation and cannot be
+  visually confirmed in this environment.
 - Story "cutscenes" are animated camera moves in the arena plus dialogue subtitle lines, not
   fully directed cinematics.
 - PvP "Duels of Fate" is an offline AI duel. The ping label is a display estimate.
@@ -89,10 +123,11 @@ React Native or web canvas anywhere in the project.
 | Path | Contents |
 | --- | --- |
 | `src/App/` | SwiftUI app entry (`StardustClashApp.swift`). |
-| `src/Game/` | `CombatRules.swift` (roster, traits, rules, callouts), `StandState.swift` (Stand, parry gate, Time Stop, clash, status), `Progression.swift` (screens, modes, stages, Stand Disk, profile, settings), `InputSystem.swift` (haptics, gamepad), `GameController.swift` (fight loop, boss AI, systems), `Battlefield.swift` (SceneKit scene, procedural fighters, cel materials, stage themes, decals, breakables), `GameRootView.swift` (renderer host and screen routing). |
+| `src/Game/` | `CombatRules.swift` (roster, traits, rules, callouts), `StandState.swift` (Stand, parry gate, Time Stop, clash, status), `Progression.swift` (screens, modes, stages, Stand Disk, profile, settings), `InputSystem.swift` (haptics, gamepad), `GameController.swift` (fight loop, boss AI, systems), `Battlefield.swift` (SceneKit scene, dynamic camera, lighting, VFX, stage themes, decals, breakables), `CharacterModels.swift` (model catalog, runtime GLB parser, model cache), `GameRootView.swift` (renderer host and screen routing). |
 | `src/HUD/` | `HUDView.swift`, `HUDControls.swift` (battle HUD, clash QTE overlay, result overlay, pause overlay). |
 | `src/Menu/` | `MenuViews.swift` (main menu, story select, modes, team select, Stand Disk, settings). |
-| `assets/` | Cel and Time Stop shader modifiers, placeholder rigs JSON, manga SFX decal catalog and SVGs. |
+| `assets/` | Placeholder rig JSON, reference shader snippets (not attached at runtime), manga SFX decal catalog and SVGs. |
+| `*.glb` (root) | Character and Stand models for Jotaro, Polnareff, Kakyoin, Vampire DIO and DIO Over Heaven. |
 | `ios/` | Checked-in Xcode project (`StardustClash.xcodeproj`), `Info.plist` (portrait lock, Metal requirement), entitlements. |
 | `.github/workflows/build-ipa.yml` | CI that archives the app for `iphoneos` and publishes an `.ipa` artifact. |
 

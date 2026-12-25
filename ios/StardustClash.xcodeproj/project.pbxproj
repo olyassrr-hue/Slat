@@ -18,8 +18,6 @@
 		E3D1091E92FFEFFD57E50C15 /* InputSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = BABE8D8BEF330AFB451D88E5 /* InputSystem.swift */; };
 		9602F83998EFF8E3E3FBB10D /* Progression.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C1435E371B60B68B3D63022 /* Progression.swift */; };
 		28F4F3C21523960FD0921AA3 /* MenuViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F75722670221EB68A9605BDA /* MenuViews.swift */; };
-		DDC13C495A4C1957CA821794 /* cel-light.metal in Resources */ = {isa = PBXBuildFile; fileRef = FE1D4880C85233EC4F01A440 /* cel-light.metal */; };
-		59BEE4EE24A406F6F4846955 /* time-stop.metal in Resources */ = {isa = PBXBuildFile; fileRef = 459C8F9BF0EB0F2F6B2CDC06 /* time-stop.metal */; };
 		B6F702A8F328CF139C13A6DD /* placeholder_rigs.json in Resources */ = {isa = PBXBuildFile; fileRef = 3323A26BAB58B9C5ADB21D8F /* placeholder_rigs.json */; };
 		E10CECBE3DC22F2D9559C5E0 /* decal_styles.json in Resources */ = {isa = PBXBuildFile; fileRef = 641C273FD0338E6C9FB851A0 /* decal_styles.json */; };
 		FBF200800061C0B18E284E08 /* ora.svg in Resources */ = {isa = PBXBuildFile; fileRef = 202F85660AD356EA90988FF1 /* ora.svg */; };
@@ -27,6 +25,16 @@
 		B16584DDEF76D9D03DD4B2EE /* gogogo.svg in Resources */ = {isa = PBXBuildFile; fileRef = 5B480D429D2F6B7846E9F76B /* gogogo.svg */; };
 		9224A90E87DCA1BF8DDB9A1B /* clash.svg in Resources */ = {isa = PBXBuildFile; fileRef = E041E98EFE1E757DB0C6F2CA /* clash.svg */; };
 		1B70CAE6D78036D362300CA3 /* timestop.svg in Resources */ = {isa = PBXBuildFile; fileRef = 30A3E522C942B5A1D6B13643 /* timestop.svg */; };
+		BF48FBCE0A62C5AB0125E229 /* CharacterModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC4FED55961C4FCEE61F4929 /* CharacterModels.swift */; };
+		C49E731FC44CE6B859E145CA /* dio_brando_pb_part_1jjba.glb in Resources */ = {isa = PBXBuildFile; fileRef = D73BE97CF81A0A15A954F6F0 /* dio_brando_pb_part_1jjba.glb */; };
+		7E50E2C80457715F58890C88 /* dio_over_heaven__eyes_of_heaven_model.glb in Resources */ = {isa = PBXBuildFile; fileRef = AC2F86045FFBE75599A505FA /* dio_over_heaven__eyes_of_heaven_model.glb */; };
+		CCEED7F9DB655DF2F0B0F2B0 /* hierophant_green.glb in Resources */ = {isa = PBXBuildFile; fileRef = 90CBC3335C6C3F2CAB403997 /* hierophant_green.glb */; };
+		FDF68C4CCB46D48BC5763975 /* jean_pierre_polnareff.glb in Resources */ = {isa = PBXBuildFile; fileRef = AECDE92ED714A93CC513DE61 /* jean_pierre_polnareff.glb */; };
+		5AE92D8854C1F5FBB6B99DF3 /* jotaro_kujo_-_idle_-_unity.glb in Resources */ = {isa = PBXBuildFile; fileRef = 6FA126319D827FD04BB911C6 /* jotaro_kujo_-_idle_-_unity.glb */; };
+		F6F57173C14306E19BB23C92 /* kakyoin.glb in Resources */ = {isa = PBXBuildFile; fileRef = 25842441217E7EC3FFA7A978 /* kakyoin.glb */; };
+		3A2610D1E82219D87E010C8E /* silver_chariot.glb in Resources */ = {isa = PBXBuildFile; fileRef = A93A61A3186A4E25433966C7 /* silver_chariot.glb */; };
+		4CC6F914E4540FB92EB0AEEB /* star_platinum.glb in Resources */ = {isa = PBXBuildFile; fileRef = C3AA8C299BB471369DD88EBB /* star_platinum.glb */; };
+		EAED5A37CA4928CC6CBFAB73 /* the_world_over_heaven__eyes_of_heaven_model.glb in Resources */ = {isa = PBXBuildFile; fileRef = F39AAF741C9FE8EF59937AF5 /* the_world_over_heaven__eyes_of_heaven_model.glb */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -53,6 +61,16 @@
 		30A3E522C942B5A1D6B13643 /* timestop.svg */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "timestop.svg"; sourceTree = "<group>"; };
 		907A074006E2C8571BE27962 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
 		CE5CCB5F4A4B94719D236848 /* StardustClash.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "StardustClash.entitlements"; sourceTree = "<group>"; };
+		DC4FED55961C4FCEE61F4929 /* CharacterModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CharacterModels.swift; sourceTree = "<group>"; };
+		D73BE97CF81A0A15A954F6F0 /* dio_brando_pb_part_1jjba.glb */ = {isa = PBXFileReference; lastKnownFileType = file; path = "dio_brando_pb_part_1jjba.glb"; sourceTree = "<group>"; };
+		AC2F86045FFBE75599A505FA /* dio_over_heaven__eyes_of_heaven_model.glb */ = {isa = PBXFileReference; lastKnownFileType = file; path = "dio_over_heaven__eyes_of_heaven_model.glb"; sourceTree = "<group>"; };
+		90CBC3335C6C3F2CAB403997 /* hierophant_green.glb */ = {isa = PBXFileReference; lastKnownFileType = file; path = "hierophant_green.glb"; sourceTree = "<group>"; };
+		AECDE92ED714A93CC513DE61 /* jean_pierre_polnareff.glb */ = {isa = PBXFileReference; lastKnownFileType = file; path = "jean_pierre_polnareff.glb"; sourceTree = "<group>"; };
+		6FA126319D827FD04BB911C6 /* jotaro_kujo_-_idle_-_unity.glb */ = {isa = PBXFileReference; lastKnownFileType = file; path = "jotaro_kujo_-_idle_-_unity.glb"; sourceTree = "<group>"; };
+		25842441217E7EC3FFA7A978 /* kakyoin.glb */ = {isa = PBXFileReference; lastKnownFileType = file; path = "kakyoin.glb"; sourceTree = "<group>"; };
+		A93A61A3186A4E25433966C7 /* silver_chariot.glb */ = {isa = PBXFileReference; lastKnownFileType = file; path = "silver_chariot.glb"; sourceTree = "<group>"; };
+		C3AA8C299BB471369DD88EBB /* star_platinum.glb */ = {isa = PBXFileReference; lastKnownFileType = file; path = "star_platinum.glb"; sourceTree = "<group>"; };
+		F39AAF741C9FE8EF59937AF5 /* the_world_over_heaven__eyes_of_heaven_model.glb */ = {isa = PBXFileReference; lastKnownFileType = file; path = "the_world_over_heaven__eyes_of_heaven_model.glb"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -71,6 +89,7 @@
 				2C1435E371B60B68B3D63022 /* Progression.swift */,
 				D991FBB95CCA11570E76D092 /* GameController.swift */,
 				82D89446CD9E790F5D71DA92 /* Battlefield.swift */,
+				DC4FED55961C4FCEE61F4929 /* CharacterModels.swift */,
 				DA1E7F34A69C0B157CB6E9B5 /* GameRootView.swift */,
 			); path = Game; sourceTree = "<group>"; };
 		2DF2EC9BDE3B47EC8EAA2AD8 /* Menu */ = {isa = PBXGroup; children = (
@@ -105,6 +124,7 @@
 				FDF67DAA1A0A04A58AD4CAA8 /* shaders */,
 				7B406AB616955E7EBDC9E26B /* characters */,
 				6C9E414C886FA5F2A2ADE22C /* sfx */,
+				209FAC3A625D83C69ADEB15A /* models */,
 			); name = assets; path = "../assets"; sourceTree = "<group>"; };
 		F5A0F1955638352D39B684E8 /* StardustClash */ = {isa = PBXGroup; children = (
 				907A074006E2C8571BE27962 /* Info.plist */,
@@ -119,6 +139,17 @@
 				F5A0F1955638352D39B684E8 /* StardustClash */,
 				608CB4AC2ED7189ABAAB3635 /* Products */,
 			); sourceTree = "<group>"; };
+		209FAC3A625D83C69ADEB15A /* models */ = {isa = PBXGroup; children = (
+				D73BE97CF81A0A15A954F6F0 /* dio_brando_pb_part_1jjba.glb */,
+				AC2F86045FFBE75599A505FA /* dio_over_heaven__eyes_of_heaven_model.glb */,
+				90CBC3335C6C3F2CAB403997 /* hierophant_green.glb */,
+				AECDE92ED714A93CC513DE61 /* jean_pierre_polnareff.glb */,
+				6FA126319D827FD04BB911C6 /* jotaro_kujo_-_idle_-_unity.glb */,
+				25842441217E7EC3FFA7A978 /* kakyoin.glb */,
+				A93A61A3186A4E25433966C7 /* silver_chariot.glb */,
+				C3AA8C299BB471369DD88EBB /* star_platinum.glb */,
+				F39AAF741C9FE8EF59937AF5 /* the_world_over_heaven__eyes_of_heaven_model.glb */,
+			); name = models; path = ".."; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -174,8 +205,6 @@
 
 /* Begin PBXResourcesBuildPhase section */
 		D745B255B402850C1AED247E /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (
-				DDC13C495A4C1957CA821794 /* cel-light.metal in Resources */,
-				59BEE4EE24A406F6F4846955 /* time-stop.metal in Resources */,
 				B6F702A8F328CF139C13A6DD /* placeholder_rigs.json in Resources */,
 				E10CECBE3DC22F2D9559C5E0 /* decal_styles.json in Resources */,
 				FBF200800061C0B18E284E08 /* ora.svg in Resources */,
@@ -183,6 +212,15 @@
 				B16584DDEF76D9D03DD4B2EE /* gogogo.svg in Resources */,
 				9224A90E87DCA1BF8DDB9A1B /* clash.svg in Resources */,
 				1B70CAE6D78036D362300CA3 /* timestop.svg in Resources */,
+				C49E731FC44CE6B859E145CA /* dio_brando_pb_part_1jjba.glb in Resources */,
+				7E50E2C80457715F58890C88 /* dio_over_heaven__eyes_of_heaven_model.glb in Resources */,
+				CCEED7F9DB655DF2F0B0F2B0 /* hierophant_green.glb in Resources */,
+				FDF68C4CCB46D48BC5763975 /* jean_pierre_polnareff.glb in Resources */,
+				5AE92D8854C1F5FBB6B99DF3 /* jotaro_kujo_-_idle_-_unity.glb in Resources */,
+				F6F57173C14306E19BB23C92 /* kakyoin.glb in Resources */,
+				3A2610D1E82219D87E010C8E /* silver_chariot.glb in Resources */,
+				4CC6F914E4540FB92EB0AEEB /* star_platinum.glb in Resources */,
+				EAED5A37CA4928CC6CBFAB73 /* the_world_over_heaven__eyes_of_heaven_model.glb in Resources */,
 			); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
@@ -193,6 +231,7 @@
 				2472EA0017D78E1BD4F9BF40 /* StandState.swift in Sources */,
 				1B747C4BE4D2E0D26288ACC0 /* GameController.swift in Sources */,
 				4EF9D31E7A6A22B0E8CB5F90 /* Battlefield.swift in Sources */,
+				BF48FBCE0A62C5AB0125E229 /* CharacterModels.swift in Sources */,
 				7C6B1D7121D6C495D21D8A8A /* GameRootView.swift in Sources */,
 				4A0825A9133BEA66F067DFFB /* HUDView.swift in Sources */,
 				F7525C2A8853E9E3DC65792E /* HUDControls.swift in Sources */,

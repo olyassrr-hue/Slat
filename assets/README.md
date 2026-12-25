@@ -1,29 +1,37 @@
 # assets
 
-Placeholder art for the native SceneKit renderer. Everything here is checked in as source art or
-runtime-loaded data. Nothing is downloaded at build time.
+Source art and runtime-loaded data. Nothing is downloaded at build time.
 
 | Path | Used by | Purpose |
 | --- | --- | --- |
-| `shaders/cel-light.metal` | `MaterialLibrary.cel(_:)` | SceneKit `lightingModel` shader modifier: 3-band cel ramp, ink hatching, rim light and fresnel outline. |
-| `shaders/time-stop.metal` | `MaterialLibrary.setTimeStop(_:)` | SceneKit `fragment` shader modifier: negative / inverted hue with a cold blue grade for frozen time. Scanlines and the timer are drawn in SwiftUI (`TimeStopTint`). |
-| `characters/placeholder_rigs.json` | `ProceduralFigure` / `RigBlueprint` | Per-character blueprint (height, coat length, hair style) for the procedural capsule/cone/sphere meshes. |
+| `shaders/cel-light.metal` | reference only | Not attached at runtime. The magenta bug came from the old `lightingModel` shader modifier; shading is now pure SceneKit PBR/Blinn materials with key, rim, fill and ambient lights (`MaterialLibrary`). |
+| `shaders/time-stop.metal` | reference only | Not attached at runtime. Time Stop uses the material tint in `MaterialLibrary.setTimeStop` plus the SwiftUI `TimeStopTint` overlay. |
+| `characters/placeholder_rigs.json` | `ProceduralFigure` / `RigBlueprint` | Per-character blueprint for the procedural fallback meshes (used only when a GLB file is missing). |
 | `sfx/decal_styles.json` | reference | Manga SFX text catalog. |
-| `sfx/*.svg` | reference | Manga SFX decal art. In-engine 3D decals are drawn at runtime by `DecalFactory` (Core Graphics text, black outline) and HUD callouts by `MangaCalloutView`. |
+| `sfx/*.svg` | reference | Manga SFX decal art. In-engine 3D decals are drawn at runtime by `DecalFactory` (Core Graphics, bright fill + thick black outline). |
 
-## 3D meshes
+## 3D models (repository root)
 
-Fighters, the arena and the backdrop are built procedurally from SceneKit primitives in
-`src/Game/Battlefield.swift` (`ProceduralFigure`, `Battlefield.buildArena`), so the game has no
-binary model dependency and compiles on any machine.
+The game loads these binary glTF 2.0 files from the app bundle at runtime with `GLBLoader`
+(`src/Game/CharacterModels.swift`). SceneKit has no native GLB loader, so the game parses the GLB
+container itself: mesh primitives, UVs, node hierarchy, PBR base colors and embedded textures.
 
-To replace a placeholder with real art later, add a USDZ (or convert a GLTF to USDZ with
-`xcrun usdz_converter` / Reality Converter), put it in `assets/models/`, add it to the Xcode
-target's Resources phase, and load it with `SCNScene(url:)` in `FighterRig` instead of
-`ProceduralFigure.build`.
+| File | Used for | Loaded as |
+| --- | --- | --- |
+| `jotaro_kujo_-_idle_-_unity.glb` | Jotaro (playable) | fighter |
+| `star_platinum.glb` | Star Platinum | Stand (hover ghost) |
+| `jean_pierre_polnareff.glb` | Polnareff (playable) | fighter |
+| `silver_chariot.glb` | Silver Chariot | Stand |
+| `kakyoin.glb` | Kakyoin (playable) | fighter |
+| `hierophant_green.glb` | Hierophant Green | Stand |
+| `dio_brando_pb_part_1jjba.glb` | Vampire DIO (playable + Part 1 / Part 3 boss) | fighter |
+| `dio_over_heaven__eyes_of_heaven_model.glb` | DIO Over Heaven (playable + raid / duel / tower / dungeon boss) | fighter |
+| `the_world_over_heaven__eyes_of_heaven_model.glb` | The World Over Heaven | Stand |
 
-## Shaders
+How models are handled:
 
-The `.metal` files here are shader modifier snippets. They are copied into the app bundle as
-resources and compiled by SceneKit at runtime, so they are intentionally not added to the Xcode
-Sources phase. If a snippet is missing, the game falls back to standard SceneKit lighting.
+- Every model is scaled to a target height, grounded at `y = 0` and centred on its feet, then rotated to face `-Z` (see `ModelCatalog` in `CharacterModels.swift`).
+- Skinned meshes are rendered in their bind pose. No skeletal animation clips are evaluated; fighters are animated as rigid bodies (lean, lunge, punch thrust, hit reaction, collapse).
+- Stands float behind and to the shoulder of the user (`FighterRig.standBaseX / standBaseZ`) with a hover bob and never share the user's mesh space.
+- If a GLB file is missing or fails to parse, the fighter falls back to the procedural figure from `placeholder_rigs.json`. The World (Vampire DIO's Stand) currently has no model file, so it uses the procedural Stand ghost.
+- Models without a GLB (Avdol, Fugo, Koichi, Josuke, and most story bosses) use the procedural fallback figure.

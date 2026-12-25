@@ -57,6 +57,27 @@ enum UnitTrait: String, Codable {
     }
 }
 
+/// Per-character combat kit used by the Stand Rush button and the boss AI.
+enum FighterKit: String, Codable {
+    case ora
+    case fencing
+    case emerald
+    case knives
+    case overwrite
+    case ripple
+
+    var skillButtonTitle: String {
+        switch self {
+        case .ora: return "FINGER"
+        case .fencing: return "ARMOR"
+        case .emerald: return "SPLASH"
+        case .knives: return "KNIVES"
+        case .overwrite: return "REWRITE"
+        case .ripple: return "RUSH"
+        }
+    }
+}
+
 struct SquadUnit: Identifiable, Equatable {
     let id: Int
     let name: String
@@ -81,6 +102,8 @@ struct SquadUnit: Identifiable, Equatable {
     let ultimateDamage: Double
     let freezesTime: Bool
     let rigKey: String
+    let standModelKey: String?
+    let kit: FighterKit
 }
 
 enum SquadCatalog {
@@ -98,7 +121,7 @@ enum SquadCatalog {
             hairColor: UIColor(red: 0.05, green: 0.05, blue: 0.10, alpha: 1),
             maxHP: 110, oraDamage: 5.6, moveSpeed: 3.0,
             skillDamage: 48, skillCooldown: 6.0,
-            ultimateDuration: 2.4, ultimateDamage: 270, freezesTime: true, rigKey: "jotaro"
+            ultimateDuration: 2.4, ultimateDamage: 270, freezesTime: true, rigKey: "jotaro", standModelKey: "jotaro", kit: .ora
         ),
         SquadUnit(
             id: 1, name: "POLNAREFF", standName: "SILVER CHARIOT",
@@ -112,7 +135,7 @@ enum SquadCatalog {
             hairColor: UIColor(red: 0.93, green: 0.93, blue: 0.97, alpha: 1),
             maxHP: 95, oraDamage: 6.2, moveSpeed: 2.65,
             skillDamage: 58, skillCooldown: 5.0,
-            ultimateDuration: 2.2, ultimateDamage: 300, freezesTime: false, rigKey: "polnareff"
+            ultimateDuration: 2.2, ultimateDamage: 300, freezesTime: false, rigKey: "polnareff", standModelKey: "polnareff", kit: .fencing
         ),
         SquadUnit(
             id: 2, name: "KAKYOIN", standName: "HIEROPHANT GREEN",
@@ -126,7 +149,7 @@ enum SquadCatalog {
             hairColor: UIColor(red: 0.62, green: 0.10, blue: 0.12, alpha: 1),
             maxHP: 90, oraDamage: 5.1, moveSpeed: 2.85,
             skillDamage: 44, skillCooldown: 6.0,
-            ultimateDuration: 2.3, ultimateDamage: 285, freezesTime: false, rigKey: "kakyoin"
+            ultimateDuration: 2.3, ultimateDamage: 285, freezesTime: false, rigKey: "kakyoin", standModelKey: "kakyoin", kit: .emerald
         ),
         SquadUnit(
             id: 3, name: "AVDOL", standName: "MAGICIAN'S RED",
@@ -140,7 +163,7 @@ enum SquadCatalog {
             hairColor: UIColor(red: 0.08, green: 0.06, blue: 0.06, alpha: 1),
             maxHP: 100, oraDamage: 5.4, moveSpeed: 2.75,
             skillDamage: 46, skillCooldown: 6.0,
-            ultimateDuration: 2.3, ultimateDamage: 290, freezesTime: false, rigKey: "avdol"
+            ultimateDuration: 2.3, ultimateDamage: 290, freezesTime: false, rigKey: "avdol", standModelKey: nil, kit: .ripple
         ),
         SquadUnit(
             id: 4, name: "FUGO", standName: "PURPLE HAZE",
@@ -154,7 +177,7 @@ enum SquadCatalog {
             hairColor: UIColor(red: 0.82, green: 0.76, blue: 0.3, alpha: 1),
             maxHP: 92, oraDamage: 5.3, moveSpeed: 2.8,
             skillDamage: 45, skillCooldown: 6.5,
-            ultimateDuration: 2.4, ultimateDamage: 280, freezesTime: false, rigKey: "fugo"
+            ultimateDuration: 2.4, ultimateDamage: 280, freezesTime: false, rigKey: "fugo", standModelKey: nil, kit: .ripple
         ),
         SquadUnit(
             id: 5, name: "KOICHI", standName: "ECHOES ACT 3",
@@ -168,7 +191,7 @@ enum SquadCatalog {
             hairColor: UIColor(red: 0.25, green: 0.30, blue: 0.55, alpha: 1),
             maxHP: 96, oraDamage: 4.8, moveSpeed: 2.95,
             skillDamage: 40, skillCooldown: 5.5,
-            ultimateDuration: 2.2, ultimateDamage: 250, freezesTime: false, rigKey: "koichi"
+            ultimateDuration: 2.2, ultimateDamage: 250, freezesTime: false, rigKey: "koichi", standModelKey: nil, kit: .ripple
         ),
         SquadUnit(
             id: 6, name: "JOSUKE", standName: "CRAZY DIAMOND",
@@ -182,7 +205,37 @@ enum SquadCatalog {
             hairColor: UIColor(red: 0.06, green: 0.06, blue: 0.10, alpha: 1),
             maxHP: 115, oraDamage: 5.8, moveSpeed: 2.8,
             skillDamage: 50, skillCooldown: 6.0,
-            ultimateDuration: 2.4, ultimateDamage: 265, freezesTime: false, rigKey: "josuke"
+            ultimateDuration: 2.4, ultimateDamage: 265, freezesTime: false, rigKey: "josuke", standModelKey: nil, kit: .ripple
+        )        ,
+        SquadUnit(
+            id: 7, name: "DIO", standName: "THE WORLD",
+            oraCry: "MUDA MUDA MUDA!", skillName: "KNIFE VOLLEY", skillCry: "MUDA!",
+            ultimateName: "ROAD ROLLER", ultimateCry: "WRYYY!",
+            trait: .restore,
+            bodyColor: UIColor(red: 0.92, green: 0.78, blue: 0.18, alpha: 1),
+            coatColor: UIColor(red: 0.14, green: 0.12, blue: 0.09, alpha: 1),
+            accentColor: UIColor(red: 1.0, green: 0.85, blue: 0.35, alpha: 1),
+            auraColor: UIColor(red: 1.0, green: 0.62, blue: 0.2, alpha: 1),
+            hairColor: UIColor(red: 0.95, green: 0.82, blue: 0.3, alpha: 1),
+            maxHP: 105, oraDamage: 5.9, moveSpeed: 2.9,
+            skillDamage: 52, skillCooldown: 5.5,
+            ultimateDuration: 2.3, ultimateDamage: 290, freezesTime: true,
+            rigKey: "dio", standModelKey: nil, kit: .knives
+        ),
+        SquadUnit(
+            id: 8, name: "DIO OVER HEAVEN", standName: "THE WORLD OVER HEAVEN",
+            oraCry: "MUDA MUDA MUDA!", skillName: "REALITY OVERWRITE", skillCry: "OVERWRITE!",
+            ultimateName: "HEAVEN ASCENDED", ultimateCry: "I AM HEAVEN!",
+            trait: .weight,
+            bodyColor: UIColor(red: 0.92, green: 0.86, blue: 0.62, alpha: 1),
+            coatColor: UIColor(red: 0.96, green: 0.94, blue: 0.86, alpha: 1),
+            accentColor: UIColor(red: 1.0, green: 0.82, blue: 0.28, alpha: 1),
+            auraColor: UIColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 1),
+            hairColor: UIColor(red: 0.95, green: 0.92, blue: 0.42, alpha: 1),
+            maxHP: 120, oraDamage: 6.4, moveSpeed: 2.85,
+            skillDamage: 68, skillCooldown: 6.5,
+            ultimateDuration: 2.5, ultimateDamage: 320, freezesTime: true,
+            rigKey: "dio_over_heaven", standModelKey: "dio_over_heaven", kit: .overwrite
         )
     ]
 
@@ -235,6 +288,26 @@ enum CombatRules {
     static let clashMashPower: Double = 0.06
     static let clashBossPull: Double = 0.05
     static let clashTimeoutWinAdvantage: Double = 0.7
+
+    // Kits
+    static let armorOffDuration: Double = 6.0
+    static let armorOffSpeedMultiplier: Double = 1.32
+    static let emeraldBarrierDuration: Double = 6.5
+    static let emeraldBarrierRadius: Float = 1.05
+    static let starFingerRange: Float = 3.2
+    static let starFingerDamageMultiplier: Double = 1.9
+    static let dioRegenPerSecond: Double = 0.7
+    static let knifeVolleyHits: Int = 5
+    static let overwriteDamageMultiplier: Double = 1.6
+
+    // Boss patterns
+    static let bossRushSpeed: Float = 7.5
+    static let bossRushDamage: Double = 26
+    static let bossKnifeDamage: Double = 8
+    static let bossUltimateDamage: Double = 42
+    static let bossUltimateTelegraph: Double = 1.45
+    static let bossRushTelegraph: Double = 0.8
+    static let bossKnifeTelegraph: Double = 0.7
 
     // Dodge
     static let dodgeDuration: Double = 0.26
