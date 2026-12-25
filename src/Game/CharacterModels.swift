@@ -97,6 +97,134 @@ enum ModelCatalog {
     }
 }
 
+// MARK: - Embedded GLB animation clips
+
+/// One animated channel (node TRS track) from a glTF animation.
+struct GLBClipChannel {
+    let nodeIndex: Int
+    let path: String
+    let times: [Float]
+    let values: [Float]
+    let components: Int
+    let step: Bool
+}
+
+/// One embedded glTF animation clip (idle, walk, attack, ...).
+struct GLBClip {
+    let name: String
+    let duration: Float
+    let channels: [GLBClipChannel]
+}
+
+/// A parsed GLB model with its glTF node references and embedded clips.
+struct LoadedModel {
+    let node: SCNNode
+    let nodeRefs: [SCNNode]
+    let clips: [GLBClip]
+}
+
+/// Plays embedded glTF animation clips by sampling node TRS keyframes every frame.
+final class EmbeddedClipPlayer {
+    let characterID: String
+    let file: String
+    let clipNames: [String]
+    private let clips: [GLBClip]
+    private let refs: [SCNNode]
+    private var clipIndex: Int = 0
+    private var time: Float = 0
+
+    init?(model: LoadedModel, characterID: String, file: String, preferred: [String]) {
+        guard !model.clips.isEmpty else { return nil }
+        self.characterID = characterID
+        self.file = file
+        self.clips = model.clips
+        self.refs = model.nodeRefs
+        self.clipNames = model.clips.map { $0.name }
+        self.clipIndex = EmbeddedClipPlayer.pick(clips: model.clips, preferred: preferred)
+        let chosen = model.clips[clipIndex]
+        print("[AnimationLoad] characterID=\(characterID) file=\(file) clipCount=\(model.clips.count) clips=\(clipNames.joined(separator: "|")) selected=\(chosen.name) duration=\(String(format: "%.2f", chosen.duration))s channels=\(chosen.channels.count)")
+    }
+
+    private static func pick(clips: [GLBClip], preferred: [String]) -> Int {
+        for key in preferred {
+            let lower = key.lowercased()
+            if let idx = clips.firstIndex(where: { $0.name.lowercased().contains(lower) }) {
+                return idx
+            }
+        }
+        return 0
+    }
+
+    /// Switches to a clip that matches one of the keywords. Returns false when none matches.
+    @discardableResult
+    func selectClip(matching keywords: [String]) -> Bool {
+        for key in keywords {
+            let lower = key.lowercased()
+            if let idx = clips.firstIndex(where: { $0.name.lowercased().contains(lower) }) {
+                if idx != clipIndex {
+                    clipIndex = idx
+                    time = 0
+                    print("[AnimationLoad] characterID=\(characterID) file=\(file) selected=\(clips[idx].name)")
+                }
+                return true
+            }
+        }
+        return false
+    }
+
+    func tick(dt: Float) {
+        guard !clips.isEmpty else { return }
+        let clip = clips[clipIndex]
+        time += max(0, dt)
+        let duration = max(clip.duration, 0.0001)
+        let t = time.truncatingRemainder(dividingBy: duration)
+        for channel in clip.channels {
+            guard channel.nodeIndex >= 0, channel.nodeIndex < refs.count else { continue }
+            let node = refs[channel.nodeIndex]
+            let v = sample(channel, at: t)
+            switch channel.path {
+            case "translation":
+                if v.count >= 3 { node.simdPosition = SIMD3<Float>(v[0], v[1], v[2]) }
+            case "rotation":
+                if v.count >= 4 { node.simdOrientation = simd_quatf(ix: v[0], iy: v[1], iz: v[2], r: v[3]) }
+            case "scale":
+                if v.count >= 3 { node.simdScale = SIMD3<Float>(v[0], v[1], v[2]) }
+            default:
+                break
+            }
+        }
+    }
+
+    private func sample(_ channel: GLBClipChannel, at t: Float) -> [Float] {
+        let count = channel.components
+        guard count > 0, !channel.times.isEmpty, channel.values.count >= count else { return [] }
+        let keyCount = channel.times.count
+        if keyCount == 1 || t <= channel.times[0] {
+            return Array(channel.values[0..<count])
+        }
+        if t >= channel.times[keyCount - 1] {
+            let base = (keyCount - 1) * count
+            return Array(channel.values[base..<(base + count)])
+        }
+        var hi = 1
+        while hi < keyCount && channel.times[hi] < t { hi += 1 }
+        let lo = max(0, hi - 1)
+        let t0 = channel.times[lo]
+        let t1 = channel.times[hi]
+        let span = max(0.00001, t1 - t0)
+        let f = channel.step ? 0 : (t - t0) / span
+        let base0 = lo * count
+        let base1 = hi * count
+        var out = [Float](repeating: 0, count: count)
+        for c in 0..<count {
+            let a = channel.values[base0 + c]
+            let b = channel.values[base1 + c]
+            out[c] = a + (b - a) * f
+        }
+        return out
+    }
+}
+
 // MARK: - Runtime GLB loader (SceneKit has no native GLB support)
 
 /// Parses a binary glTF 2.0 (.glb) file into a normalized `SCNNode` tree.
@@ -113,6 +241,7 @@ enum GLBLoader {
         let bufferViews: [[String: Any]]
         let textures: [[String: Any]]
         let images: [[String: Any]]
+        let animations: [[String: Any]]
     }
 
     /// Finds the exact, case-sensitive file in `Bundle.main`. No fuzzy matching.
@@ -132,7 +261,7 @@ enum GLBLoader {
     }
 
     /// Loads one model with explicit diagnostics. Prints character ID, filename, bundle lookup and parse result.
-    static func loadDetailed(_ spec: ModelSpec, characterID: String, role: String) -> SCNNode? {
+    static func loadDetailed(_ spec: ModelSpec, characterID: String, role: String) -> LoadedModel? {
         guard let url = bundleURL(forExactFile: spec.file) else {
             print("[ModelLoad] characterID=\(characterID) role=\(role) file=\(spec.file) bundleFound=NO error=file not found in Bundle.main")
             return nil
@@ -153,22 +282,22 @@ enum GLBLoader {
             print("[ModelLoad] characterID=\(characterID) role=\(role) file=\(spec.file) error=GLB parse failed (size=\(data.count) bytes)")
             return nil
         }
-        guard let node = build(doc: doc, targetHeight: spec.height, forwardYaw: spec.yaw) else {
+        guard let loaded = build(doc: doc, targetHeight: spec.height, forwardYaw: spec.yaw) else {
             print("[ModelLoad] characterID=\(characterID) role=\(role) file=\(spec.file) error=GLB build produced no geometry")
             return nil
         }
-        print("[ModelLoad] characterID=\(characterID) role=\(role) file=\(spec.file) parse=OK")
-        return node
+        print("[ModelLoad] characterID=\(characterID) role=\(role) file=\(spec.file) parse=OK nodes=\(loaded.nodeRefs.count) clips=\(loaded.clips.count)")
+        return loaded
     }
 
     /// Loads and normalizes one model. Returns `nil` when the file is missing or unreadable.
     static func load(_ spec: ModelSpec, characterID: String = "?", role: String = "model") -> SCNNode? {
-        loadDetailed(spec, characterID: characterID, role: role)
+        loadDetailed(spec, characterID: characterID, role: role)?.node
     }
 
     static func load(url: URL, targetHeight: Float, forwardYaw: Float) -> SCNNode? {
         guard let data = try? Data(contentsOf: url), let doc = parse(data) else { return nil }
-        return build(doc: doc, targetHeight: targetHeight, forwardYaw: forwardYaw)
+        return build(doc: doc, targetHeight: targetHeight, forwardYaw: forwardYaw)?.node
     }
 
     // MARK: Parsing
@@ -203,8 +332,48 @@ enum GLBLoader {
             accessors: root["accessors"] as? [[String: Any]] ?? [],
             bufferViews: root["bufferViews"] as? [[String: Any]] ?? [],
             textures: root["textures"] as? [[String: Any]] ?? [],
-            images: root["images"] as? [[String: Any]] ?? []
+            images: root["images"] as? [[String: Any]] ?? [],
+            animations: root["animations"] as? [[String: Any]] ?? []
         )
+    }
+
+    private static func parseClips(_ doc: Document) -> [GLBClip] {
+        var clips: [GLBClip] = []
+        for (clipIndex, anim) in doc.animations.enumerated() {
+            let name = (anim["name"] as? String) ?? "clip\(clipIndex)"
+            let samplers = anim["samplers"] as? [[String: Any]] ?? []
+            let channels = anim["channels"] as? [[String: Any]] ?? []
+            var out: [GLBClipChannel] = []
+            var duration: Float = 0
+            for ch in channels {
+                guard let target = ch["target"] as? [String: Any],
+                      let nodeIndex = target["node"] as? Int,
+                      let path = target["path"] as? String,
+                      let samplerIndex = ch["sampler"] as? Int,
+                      samplerIndex >= 0, samplerIndex < samplers.count else { continue }
+                let sampler = samplers[samplerIndex]
+                guard let input = sampler["input"] as? Int, let output = sampler["output"] as? Int else { continue }
+                let times = floatArray(doc, accessor: input, components: 1)
+                let comps: Int
+                switch path {
+                case "translation", "scale": comps = 3
+                case "rotation": comps = 4
+                default: comps = 1
+                }
+                let values = floatArray(doc, accessor: output, components: comps)
+                guard !times.isEmpty, values.count >= comps else { continue }
+                let interpolation = (sampler["interpolation"] as? String) ?? "LINEAR"
+                out.append(GLBClipChannel(
+                    nodeIndex: nodeIndex, path: path, times: times, values: values,
+                    components: comps, step: interpolation == "STEP"
+                ))
+                if let last = times.last { duration = max(duration, last) }
+            }
+            if !out.isEmpty {
+                clips.append(GLBClip(name: name, duration: duration, channels: out))
+            }
+        }
+        return clips
     }
 
     private static func u32(_ data: Data, _ offset: Int) -> UInt32 {
@@ -492,7 +661,7 @@ enum GLBLoader {
         let max: SIMD3<Float>
     }
 
-    private static func build(doc: Document, targetHeight: Float, forwardYaw: Float) -> SCNNode? {
+    private static func build(doc: Document, targetHeight: Float, forwardYaw: Float) -> LoadedModel? {
         let content = SCNNode()
         content.name = "glbContent"
         let skinnedHolder = SCNNode()
@@ -500,6 +669,7 @@ enum GLBLoader {
         var materialCache: [Int: SCNMaterial] = [:]
         var imageCache: [Int: UIImage] = [:]
         var boxes: [BoxEntry] = []
+        var nodeRefs: [SCNNode?] = Array(repeating: nil, count: doc.nodes.count)
 
         func addGeometry(meshIndex: Int, to parent: SCNNode) {
             guard meshIndex >= 0, meshIndex < doc.meshes.count else { return }
@@ -520,6 +690,7 @@ enum GLBLoader {
             let info = doc.nodes[index]
             let node = SCNNode()
             node.name = info["name"] as? String
+            if index < nodeRefs.count { nodeRefs[index] = node }
             if let matrix = info["matrix"] as? [NSNumber], matrix.count == 16 {
                 let v = matrix.map { Float($0.doubleValue) }
                 node.simdTransform = simd_float4x4(columns: (
@@ -603,7 +774,9 @@ enum GLBLoader {
         container.name = "model"
         container.addChildNode(content)
         container.eulerAngles = SCNVector3(0, forwardYaw, 0)
-        return container
+        let refs = nodeRefs.map { $0 ?? SCNNode() }
+        let clips = parseClips(doc)
+        return LoadedModel(node: container, nodeRefs: refs, clips: clips)
     }
 }
 
@@ -612,9 +785,9 @@ enum GLBLoader {
 /// Caches parsed model templates so switching fighters and respawning bosses stays instant.
 /// Each cache key contains the role, character ID and exact filename, so models never mix.
 enum ModelCache {
-    private static var templates: [String: SCNNode] = [:]
+    private static var templates: [String: LoadedModel] = [:]
 
-    static func node(userKey: String, role: String = "fighter") -> SCNNode? {
+    static func model(userKey: String, role: String = "fighter") -> LoadedModel? {
         guard let entry = ModelCatalog.character(for: userKey) else {
             print("[ModelCache] characterID=\(userKey) role=\(role) error=unknown character ID (no GLB mapping); procedural fallback only")
             return nil
@@ -626,7 +799,7 @@ enum ModelCache {
         return instance(spec: spec, cacheKey: "\(role):\(entry.characterID):\(spec.file)", characterID: entry.characterID, role: role)
     }
 
-    static func node(standKey: String, role: String = "stand") -> SCNNode? {
+    static func standModel(standKey: String, role: String = "stand") -> LoadedModel? {
         guard let entry = ModelCatalog.character(for: standKey) else {
             print("[ModelCache] characterID=\(standKey) role=\(role) error=unknown character ID (no Stand GLB mapping); procedural Stand only")
             return nil
@@ -638,14 +811,50 @@ enum ModelCache {
         return instance(spec: spec, cacheKey: "\(role):\(entry.characterID):\(spec.file)", characterID: entry.characterID, role: role)
     }
 
-    private static func instance(spec: ModelSpec, cacheKey: String, characterID: String, role: String) -> SCNNode? {
+    static func node(userKey: String, role: String = "fighter") -> SCNNode? {
+        model(userKey: userKey, role: role)?.node
+    }
+
+    static func node(standKey: String, role: String = "stand") -> SCNNode? {
+        standModel(standKey: standKey, role: role)?.node
+    }
+
+    private static func instance(spec: ModelSpec, cacheKey: String, characterID: String, role: String) -> LoadedModel? {
         if let template = templates[cacheKey] {
             print("[ModelCache] characterID=\(characterID) role=\(role) file=\(spec.file) cache=HIT")
-            return template.clone()
+            let clone = template.node.clone()
+            let mapped = mapRefs(template: template.node, templateRefs: template.nodeRefs, clone: clone)
+            return LoadedModel(node: clone, nodeRefs: mapped, clips: template.clips)
         }
         guard let loaded = GLBLoader.loadDetailed(spec, characterID: characterID, role: role) else { return nil }
         templates[cacheKey] = loaded
-        return loaded.clone()
+        let clone = loaded.node.clone()
+        let mapped = mapRefs(template: loaded.node, templateRefs: loaded.nodeRefs, clone: clone)
+        return LoadedModel(node: clone, nodeRefs: mapped, clips: loaded.clips)
+    }
+
+    /// Maps the template's glTF node references to the matching nodes inside a clone.
+    private static func mapRefs(template: SCNNode, templateRefs: [SCNNode], clone: SCNNode) -> [SCNNode] {
+        var indexByTemplate: [ObjectIdentifier: Int] = [:]
+        for (i, n) in templateRefs.enumerated() {
+            indexByTemplate[ObjectIdentifier(n)] = i
+        }
+        var result = [SCNNode?](repeating: nil, count: templateRefs.count)
+        func walk(_ a: SCNNode, _ b: SCNNode) {
+            if let idx = indexByTemplate[ObjectIdentifier(a)] {
+                result[idx] = b
+            }
+            let ac = a.childNodes
+            let bc = b.childNodes
+            let count = min(ac.count, bc.count)
+            if count > 0 {
+                for i in 0..<count {
+                    walk(ac[i], bc[i])
+                }
+            }
+        }
+        walk(template, clone)
+        return result.map { $0 ?? SCNNode() }
     }
 }
 

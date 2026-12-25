@@ -5,9 +5,8 @@ import QuartzCore
 import simd
 
 final class GameController: NSObject, ObservableObject {
-    // MARK: - Catalogs & scene
+    // MARK: - Scene
 
-    let roster: [SquadUnit] = SquadCatalog.units
     let scene: SCNScene
     private let field: Battlefield
 
@@ -20,234 +19,186 @@ final class GameController: NSObject, ObservableObject {
     @Published var gamepadConnected: Bool = false
     @Published var settingsReturnScreen: Screen = .menu
 
-    // MARK: - Battle state (HUD)
+    // MARK: - Menu selections
 
-    @Published var stage: StageSpec
+    @Published var selectedPlayerID: String = "jotaro"
+    @Published var selectedDummyID: String = "dio"
     @Published var mode: GameMode = .story
-    @Published var teamIndices: [Int]
-    @Published var activeSlot: Int = 0
-    @Published var unitHP: [Double]
-    @Published var unitMaxHP: [Double]
-    @Published var sp: Double = 0
-    @Published var standOn: Bool = true
-    @Published var combo: Int = 0
-    @Published var comboProgress: Double = 0
-    @Published var bossName: String
-    @Published var bossHP: Double
-    @Published var bossMaxHP: Double
-    @Published var bossPhase: Int = 1
-    @Published var bossTelegraphRemaining: Double = 0
-    @Published var bossTelegraphTotal: Double = 0
-    @Published var bossTelegraphLabel: String = ""
-    @Published var parryWindowOpen: Bool = false
-    @Published var bossStatuses: [StatusEffect] = []
-    @Published var timeStopLeft: Double = 0
-    @Published var timeStopCooldownLeft: Double = 0
-    @Published var queuedDamage: Double = 0
-    @Published var ultimateLeft: Double = 0
-    @Published var ultimateTotal: Double = 1
-    @Published var ultimateTitle: String = ""
-    @Published var synergyName: String = ""
-    @Published var skillCooldownLeft: Double = 0
-    @Published var dodgeCooldownLeft: Double = 0
-    @Published var swapCooldownLeft: Double = 0
-    @Published var armorOffLeft: Double = 0
-    @Published var barrierLeft: Double = 0
-    @Published var clash: ClashState = ClashState()
-    @Published var oraHeld: Bool = false
+    @Published var stage: StageSpec
+
+    // MARK: - Battle HUD state
+
+    @Published var playerName: String = "JOTARO KUJO"
+    @Published var opponentName: String = "VAMPIRE DIO"
+    @Published var opponentDefName: String = ""
+    @Published var playerStandName: String = "STAR PLATINUM"
+    @Published var opponentStandName: String = "THE WORLD"
+    @Published var playerHP: Double = CombatRules.maxHP
+    @Published var opponentHP: Double = CombatRules.maxHP
+    @Published var playerMaxHP: Double = CombatRules.maxHP
+    @Published var opponentMaxHP: Double = CombatRules.maxHP
+    @Published var playerGuard: Double = CombatRules.maxGuard
+    @Published var opponentGuard: Double = CombatRules.maxGuard
+    @Published var playerHeat: Double = 0
+    @Published var opponentHeat: Double = 0
+    @Published var playerStandOn: Bool = true
+    @Published var opponentStandOn: Bool = true
+    @Published var roundNumber: Int = 1
+    @Published var playerRoundWins: Int = 0
+    @Published var opponentRoundWins: Int = 0
+    @Published var roundTimer: Double = CombatRules.roundTime
+
+    // Combo / training readouts
+    @Published var comboCount: Int = 0
+    @Published var comboDamage: Double = 0
+    @Published var comboTimer: Double = 0
+    @Published var opponentCombo: Int = 0
+    @Published var currentHitDamage: Double = 0
+    @Published var frameAdvantage: Int? = nil
+    @Published var hitstunLabel: String = "NEUTRAL"
+    @Published var training: TrainingFlags = TrainingFlags()
+    @Published var inputHistory: [InputLogEntry] = []
+
+    // Presentation
     @Published var callouts: [SFXCallout] = []
-    @Published var dialogue: DialogueLine? = nil
-    @Published var hurtFlash: Double = 0
-    @Published var impactFlash: Double = 0
     @Published var bannerTitle: String? = nil
     @Published var bannerSubtitle: String? = nil
+    @Published var bannerBig: Bool = false
+    @Published var titleCard: TitleCard? = nil
+    @Published var hurtFlash: Double = 0
+    @Published var impactFlash: Double = 0
+    @Published var slowMoActive: Bool = false
     @Published var rewardLines: [String] = []
+    @Published var matchWinner: String = ""
 
     // MARK: - Private battle state
 
-    private var standState = StandRuntimeState()
-    private var timeStopState = TimeStopState()
-    private var ultimateFreezesTime = false
-    private var ultimateTickAccum: Double = 0
-    private var synergyApplied = false
-    private var synergyUnit: SquadUnit? = nil
+    private final class ActiveMove {
+        let kind: MoveKind
+        let spec: MoveSpec
+        let step: Int
+        var elapsed: Double = 0
+        var resolved: Bool = false
+        var barrageAccum: Double = 0
+        var blocked: Bool = false
+        var hit: Bool = false
+        var evaded: Bool = false
 
+        init(kind: MoveKind, spec: MoveSpec, step: Int = 1) {
+            self.kind = kind
+            self.spec = spec
+            self.step = step
+        }
+
+        var expired: Bool { elapsed >= spec.total }
+    }
+
+    private var playerDef: FighterDef = FighterCatalog.jotaro
+    private var opponentDef: FighterDef = FighterCatalog.vampireDIO
     private var playerPos = CombatRules.startPlayer
-    private var bossPos = CombatRules.startBoss
+    private var opponentPos = CombatRules.startOpponent
+    private var playerMove: ActiveMove? = nil
+    private var opponentMove: ActiveMove? = nil
+    private var playerChainStep: Int = 0
+    private var playerChainTimer: Double = 0
+    private var playerLightHeld: Bool = false
+    private var playerLightHoldTime: Double = 0
+    private var playerDodgeTime: Double = 0
+    private var playerDodgeInvuln: Double = 0
+    private var playerDodgeCooldown: Double = 0
+    private var playerDodgeDir = SIMD2<Float>(0, 0)
+    private var playerHitstun: Double = 0
+    private var playerBlockstun: Double = 0
+    private var playerStagger: Double = 0
+    private var playerGuarding: Bool = false
+    private var opponentHitstun: Double = 0
+    private var opponentBlockstun: Double = 0
+    private var opponentStagger: Double = 0
+    private var opponentDodgeTime: Double = 0
+    private var opponentDodgeInvuln: Double = 0
+    private var opponentDodgeCooldown: Double = 0
+    private var opponentJumpTime: Double = 0
+    private var opponentJumpY: Float = 0
+    private var jumpCooldown: Double = 0
+    private var opponentBlockedOnce: Bool = false
+    private var aiBlocking: Bool = false
+    private var aiBlockDecided: Bool = false
+    private var aiAttackTimer: Double = 0.7
+    private var aiTimer: Double = 0
+
     private var moveVector = SIMD2<Float>(0, 0)
-    private var playerMoving: Float = 0
-    private var dodgeTime: Double = 0
-    private var dodgeDir = SIMD2<Float>(0, 1)
-    private var rippleCooldownLeft: Double = 0
-    private var barrierPos = SIMD3<Float>(0, 0, 0)
-    private var regenAccum: Double = 0
-    private var shootingStarPending = false
+    private var prevMoveVector = SIMD2<Float>(0, 0)
+    private var lastDirectionLog: String = "N"
+    private var gamepadMoveActive = false
+    private var previousGamepad = GamepadSnapshot()
+
+    private var standState = StandRuntimeState()
+    private var opponentStandState = StandRuntimeState()
+
+    private var attackerSlowMoLeft: Double = 0
+    private var hitStopLeft: Double = 0
+    private var roundIntroTime: Double = 0
+    private var roundIntroStage: Int = 0
+    private var koTimer: Double = 0
+    private var koRoundResolved: Bool = false
+    private var koLoserIsPlayer: Bool = false
+    private var retiredShown: Bool = false
+    private var timeUpFinish: Bool = false
 
     private var clock: Double = 0
     private var bannerUntil: Double = 0
-    private var dialogueUntil: Double = 0
-    private var comboTimer: Double = 0
-    private var parryCooldownLeft: Double = 0
-    private var oraAccum: Double = 0
-    private var punchCount: Int = 0
-    private var skillCooldownTotal: Double = 6.0
-    private var hitStopLeft: Double = 0
-
-    private enum BossState: Equatable {
-        case intro
-        case approach
-        case telegraph
-        case strike
-        case recover
-        case staggered
-        case clash
-        case dead
-    }
-
-    private enum BossAttack: Equatable {
-        case strike
-        case clash
-        case rush
-        case knives
-        case ultimate
-    }
-
-    private var bossState: BossState = .intro
-    private var bossStateTime: Double = 0
-    private var bossAttack: BossAttack = .strike
-    private var bossTelegraphDuration: Double = 0
-    private var menacingTimer: Double = 0
-
+    private var titleCardUntil: Double = 0
     private var frameTimer: Timer?
     private var lastFrameTime: CFTimeInterval = 0
-    private var previousGamepad = GamepadSnapshot()
-    private var gamepadMoveActive = false
 
-    // MARK: - Derived values for the HUD and menus
+    // MARK: - Derived values
 
-    var teamUnits: [SquadUnit] {
-        teamIndices.compactMap { roster.indices.contains($0) ? roster[$0] : nil }
-    }
-
-    var activeUnit: SquadUnit {
-        let team = teamUnits
-        guard !team.isEmpty else { return roster[0] }
-        return team[min(max(activeSlot, 0), team.count - 1)]
-    }
-
-    var activeHP: Double {
-        unitHP.indices.contains(activeSlot) ? unitHP[activeSlot] : 0
-    }
-
-    var activeMaxHP: Double {
-        unitMaxHP.indices.contains(activeSlot) ? max(1, unitMaxHP[activeSlot]) : 1
-    }
-
-    var hpFraction: Double { max(0, min(1, activeHP / activeMaxHP)) }
-    var spFraction: Double { max(0, min(1, sp / CombatRules.maxSP)) }
-    var bossFraction: Double { bossMaxHP > 0 ? max(0, min(1, bossHP / bossMaxHP)) : 0 }
-
-    /// Remaining layered armor bars (3 = full, 0 = defeated).
-    var bossLayersRemaining: Int {
-        let layerSize = bossMaxHP / Double(CombatRules.bossArmorLayers)
-        guard layerSize > 0, bossHP > 0 else { return 0 }
-        return min(CombatRules.bossArmorLayers, max(1, Int(ceil(bossHP / layerSize))))
-    }
-
-    var skillFraction: Double {
-        skillCooldownTotal > 0 ? max(0, min(1, 1 - skillCooldownLeft / skillCooldownTotal)) : 1
-    }
-
-    var canSkill: Bool {
-        phase == .fighting && !paused && ultimateLeft <= 0 && !clash.active && skillCooldownLeft <= 0 && standOn
-    }
-
-    var canTimeStop: Bool {
-        phase == .fighting && !paused && ultimateLeft <= 0 && !clash.active
-            && timeStopState.cooldownLeft <= 0 && timeStopState.activeLeft <= 0 && sp >= CombatRules.timeStopCost
-    }
-
-    var canUltimate: Bool {
-        phase == .fighting && !paused && ultimateLeft <= 0 && !clash.active && sp >= CombatRules.ultimateCost
-    }
-
-    var canDodge: Bool {
-        phase == .fighting && !paused && ultimateLeft <= 0 && !clash.active && dodgeCooldownLeft <= 0
-    }
-
-    var canParry: Bool {
-        phase == .fighting && !paused && ultimateLeft <= 0 && !clash.active && parryCooldownLeft <= 0
-    }
-
-    var timeStopActive: Bool {
-        timeStopLeft > 0 || (ultimateLeft > 0 && ultimateFreezesTime)
-    }
-
-    var timeStopDisplayRemaining: Double {
-        if timeStopLeft > 0 { return timeStopLeft }
-        if ultimateLeft > 0 && ultimateFreezesTime { return ultimateLeft }
-        return 0
-    }
-
-    var timeStopDurationTotal: Double {
-        timeStopLeft > 0 ? CombatRules.timeStopDuration : max(0.01, ultimateTotal)
-    }
-
-    var questText: String { stage.quest }
-    var skillButtonTitle: String { activeUnit.kit.skillButtonTitle }
-    var skillButtonCaption: String {
-        if clash.active { return "-" }
-        if skillCooldownLeft > 0 { return "\(Int(ceil(skillCooldownLeft)))" }
-        switch activeUnit.kit {
-        case .fencing: return armorOffLeft > 0 ? "ON" : (standOn ? "READY" : "STAND")
-        default: return standOn ? "READY" : "STAND"
-        }
-    }
-    var isBossOverHeaven: Bool {
-        mode == .raid || mode == .duel || mode == .tower || mode == .dungeon
-    }
-    var barrierActive: Bool { barrierLeft > 0 }
-    var pingMs: Int { 24 }
-    var clashActive: Bool { clash.active }
-    var isFighting: Bool { phase == .fighting && screen == .battle }
-
-    // Stand Disk effects
-    func diskRank(_ id: String) -> Int { profile.diskRanks[id] ?? 0 }
-    private var damageMult: Double { 1 + 0.06 * Double(diskRank("ora_power")) }
-    private var spGainMult: Double { 1 + 0.08 * Double(diskRank("spirit_flow")) }
-    private var hpMult: Double { 1 + 0.06 * Double(diskRank("vitality")) }
-    private var cooldownMult: Double { max(0.4, 1 - 0.05 * Double(diskRank("time_mastery"))) }
-    private var clashPowerMult: Double { 1 + 0.12 * Double(diskRank("clash_sense")) }
-    private var clashDamageMult: Double { 1 + 0.15 * Double(diskRank("clash_sense")) }
-    private var rippleRank: Int { diskRank("ripple") }
+    var isTraining: Bool { mode == .training }
+    var canPress: Bool { screen == .battle && phase == .fighting && !paused }
+    var canUseHHA: Bool { canPress && playerHeat >= CombatRules.hhaCost }
+    var canUseGHA: Bool { canPress && playerHeat >= CombatRules.ghaCost }
+    var canFlashCancel: Bool { canPress && playerHeat >= CombatRules.flashCancelCost }
+    var canDodgeButton: Bool { canPress && playerDodgeCooldown <= 0 }
+    var canStandButton: Bool { canPress }
+    var playerHPFraction: Double { playerMaxHP > 0 ? max(0, min(1, playerHP / playerMaxHP)) : 0 }
+    var opponentHPFraction: Double { opponentMaxHP > 0 ? max(0, min(1, opponentHP / opponentMaxHP)) : 0 }
+    var playerGuardFraction: Double { max(0, min(1, playerGuard / CombatRules.maxGuard)) }
+    var opponentGuardFraction: Double { max(0, min(1, opponentGuard / CombatRules.maxGuard)) }
+    var playerHeatFraction: Double { max(0, min(1, playerHeat / CombatRules.maxHeat)) }
+    var opponentHeatFraction: Double { max(0, min(1, opponentHeat / CombatRules.maxHeat)) }
+    var playerHeatBars: Int { min(CombatRules.maxBars, Int(playerHeat / CombatRules.heatPerBar)) }
+    var opponentHeatBars: Int { min(CombatRules.maxBars, Int(opponentHeat / CombatRules.heatPerBar)) }
+    var opponentIsDummy: Bool { opponentDef.id == "procedural_boss" }
 
     // MARK: - Lifecycle
 
     override init() {
         let loaded = PlayerProfile.load()
-        let units = SquadCatalog.units
-        let firstIndex = loaded.team.first ?? 0
-        let field = Battlefield(unit: units[min(max(firstIndex, 0), units.count - 1)])
-        let team = GameController.sanitizeTeam(loaded.team, roster: units)
-        let teamUnits = team.map { units[$0] }
+        let idx = min(max(loaded.team.first ?? 0, 0), FighterCatalog.playable.count - 1)
+        let startPlayerDef = FighterCatalog.playable[idx]
+        let startOpponentDef = FighterCatalog.vampireDIO
+        let field = Battlefield(playerDef: startPlayerDef)
         let initialStage = StageCatalog.storyStages[2]
 
         self.field = field
         self.scene = field.scene
         self.profile = loaded
-        self.teamIndices = team
-        self.unitHP = teamUnits.map { $0.maxHP }
-        self.unitMaxHP = teamUnits.map { $0.maxHP }
         self.stage = initialStage
-        self.bossName = initialStage.bossName
-        self.bossHP = initialStage.bossHP
-        self.bossMaxHP = initialStage.bossHP
+        self.playerDef = startPlayerDef
+        self.opponentDef = startOpponentDef
+        self.playerName = startPlayerDef.displayName
+        self.opponentName = startOpponentDef.displayName
+        self.playerStandName = startPlayerDef.standName
+        self.opponentStandName = startOpponentDef.standName
+        self.selectedPlayerID = startPlayerDef.id
 
         super.init()
 
         field.applyStage(initialStage)
-        field.resetActors(playerPos: CombatRules.startPlayer, bossPos: CombatRules.startBoss)
-        field.setActorTargets(playerPos: CombatRules.startPlayer, bossPos: CombatRules.startBoss)
+        field.configureOpponent(startOpponentDef)
+        field.setPlayerStandGlow(1)
+        field.setBossStandGlow(1)
+        field.resetActors(playerPos: CombatRules.startPlayer, bossPos: CombatRules.startOpponent)
 
         Haptics.enabled = loaded.settings.haptics
         GamepadManager.shared.onConnectionChange = { [weak self] connected in
@@ -258,25 +209,6 @@ final class GameController: NSObject, ObservableObject {
 
     deinit {
         frameTimer?.invalidate()
-    }
-
-    static func sanitizeTeam(_ indices: [Int], roster: [SquadUnit]) -> [Int] {
-        var result: [Int] = []
-        for index in indices where roster.indices.contains(index) && !result.contains(index) {
-            result.append(index)
-            if result.count == CombatRules.maxTeamSize { break }
-        }
-        for fallback in SquadCatalog.defaultTeam where result.count < CombatRules.maxTeamSize {
-            if !result.contains(fallback) {
-                result.append(fallback)
-            }
-        }
-        for index in roster.indices where result.count < CombatRules.maxTeamSize {
-            if !result.contains(index) {
-                result.append(index)
-            }
-        }
-        return result
     }
 
     func startEngine() {
@@ -303,13 +235,19 @@ final class GameController: NSObject, ObservableObject {
     func goTo(_ target: Screen) {
         paused = false
         screen = target
+        if target != .battle {
+            phase = .title
+            field.setCameraMode(.normal)
+            field.setDrama(0)
+            field.setFocus(player: true)
+        }
     }
 
     func setPaused(_ value: Bool) {
         guard screen == .battle, phase == .fighting else { return }
         paused = value
         if value {
-            oraHeld = false
+            playerLightHeld = false
             moveVector = .zero
             gamepadMoveActive = false
         }
@@ -335,84 +273,54 @@ final class GameController: NSObject, ObservableObject {
 
     func quitToMenu() {
         paused = false
-        oraHeld = false
-        moveVector = .zero
-        gamepadMoveActive = false
         phase = .title
         screen = .menu
-        clash.finish()
-        cancelOngoingActions()
-        bossStatuses = []
-        queuedDamage = 0
-        dialogue = nil
+        titleCard = nil
         bannerTitle = nil
         bannerSubtitle = nil
+        playerMove = nil
+        opponentMove = nil
+        playerLightHeld = false
+        playerHitstun = 0
+        playerBlockstun = 0
+        playerStagger = 0
+        opponentHitstun = 0
+        opponentBlockstun = 0
+        opponentStagger = 0
+        playerDodgeTime = 0
+        playerDodgeInvuln = 0
+        opponentDodgeTime = 0
+        opponentDodgeInvuln = 0
+        opponentJumpTime = 0
+        opponentJumpY = 0
+        attackTimerReset()
+        moveVector = .zero
+        callouts.removeAll()
         rewardLines = []
-        timeStopLeft = 0
-        timeStopCooldownLeft = 0
-        skillCooldownLeft = 0
-        dodgeCooldownLeft = 0
-        dodgeTime = 0
-        rippleCooldownLeft = 0
+        slowMoActive = false
+        attackerSlowMoLeft = 0
         hitStopLeft = 0
-        parryWindowOpen = false
-        armorOffLeft = 0
-        barrierLeft = 0
-        regenAccum = 0
-        shootingStarPending = false
-        field.clearBarrierZones()
-        field.setCameraMode(.normal)
+        frameAdvantage = nil
+        currentHitDamage = 0
+        comboCount = 0
+        comboDamage = 0
+        opponentCombo = 0
         Haptics.stopRumble()
-
-        let idleStage = StageCatalog.storyStages[2]
-        stage = idleStage
-        mode = .story
-        bossName = idleStage.bossName
-        bossHP = idleStage.bossHP
-        bossMaxHP = idleStage.bossHP
-        bossPhase = 1
-        bossTelegraphTotal = 0
-        bossTelegraphRemaining = 0
-        bossTelegraphLabel = ""
-
-        teamIndices = GameController.sanitizeTeam(teamIndices, roster: roster)
-        let team = teamUnits
-        unitMaxHP = team.map { $0.maxHP * hpMult }
-        unitHP = unitMaxHP
-        activeSlot = 0
-
-        field.applyStage(idleStage)
-        field.applyUnit(team[0])
-        field.setPlayerStandGlow(1)
+        field.setCameraMode(.normal)
         field.setDrama(0)
-        field.setTimeStop(false)
-        field.resetActors(playerPos: CombatRules.startPlayer, bossPos: CombatRules.startBoss)
-        field.setActorTargets(playerPos: CombatRules.startPlayer, bossPos: CombatRules.startBoss)
+        field.setFocus(player: true)
+        field.setPlayerStandGlow(1)
+        field.setBossStandGlow(1)
+        field.resetActors(playerPos: CombatRules.startPlayer, bossPos: CombatRules.startOpponent)
     }
 
-    func setTeam(_ indices: [Int]) {
-        let sanitized = GameController.sanitizeTeam(indices, roster: roster)
-        teamIndices = sanitized
-        profile.team = sanitized
-        saveProfile()
-        if phase != .fighting {
-            let team = teamUnits
-            unitMaxHP = team.map { $0.maxHP * hpMult }
-            unitHP = unitMaxHP
-            activeSlot = 0
-            field.applyUnit(team[0])
-        }
-    }
-
-    func buyDiskNode(_ node: DiskNode) {
-        let current = diskRank(node.id)
-        guard current < node.maxRank else { return }
-        let cost = StandDiskCatalog.cost(currentRank: current)
-        guard profile.diskPoints >= cost else { return }
-        profile.diskPoints -= cost
-        profile.diskRanks[node.id] = current + 1
-        saveProfile()
-        Haptics.success()
+    private func attackTimerReset() {
+        aiAttackTimer = 0.7
+        aiTimer = 0
+        aiBlocking = false
+        aiBlockDecided = false
+        opponentBlockedOnce = false
+        jumpCooldown = 0
     }
 
     func setSensitivity(_ value: Double) {
@@ -431,6 +339,25 @@ final class GameController: NSObject, ObservableObject {
         saveProfile()
     }
 
+    func buyDiskNode(_ node: DiskNode) {
+        let current = diskRank(node.id)
+        guard current < node.maxRank else { return }
+        let cost = StandDiskCatalog.cost(currentRank: current)
+        guard profile.diskPoints >= cost else { return }
+        profile.diskPoints -= cost
+        profile.diskRanks[node.id] = current + 1
+        saveProfile()
+        Haptics.success()
+    }
+
+    func diskRank(_ id: String) -> Int { profile.diskRanks[id] ?? 0 }
+
+    func setActiveFighter(_ index: Int) {
+        let clamped = min(max(index, 0), FighterCatalog.playable.count - 1)
+        profile.team = [clamped, (clamped + 1) % FighterCatalog.playable.count, (clamped + 2) % FighterCatalog.playable.count]
+        saveProfile()
+    }
+
     private func saveProfile() {
         profile.save()
     }
@@ -445,528 +372,412 @@ final class GameController: NSObject, ObservableObject {
         self.mode = mode
         let spec = StageCatalog.stage(for: mode, storyID: storyID, profile: profile)
         stage = spec
-        bossName = spec.bossName
-        bossMaxHP = spec.bossHP
-        bossHP = spec.bossHP
-        bossPhase = 1
-        bossStatuses = []
-        queuedDamage = 0
-        rewardLines = []
-        clash.finish()
+        let idx = min(max(profile.team.first ?? 0, 0), FighterCatalog.playable.count - 1)
+        let pDef = FighterCatalog.playable[idx]
+        let oDef = FighterCatalog.opponent(for: spec)
+        selectedPlayerID = pDef.id
+        prepareMatch(playerDef: pDef, opponentDef: oDef, spec: spec, isTraining: false)
+    }
 
-        teamIndices = GameController.sanitizeTeam(teamIndices, roster: roster)
-        let team = teamUnits
-        unitMaxHP = team.map { $0.maxHP * hpMult }
-        unitHP = unitMaxHP
-        activeSlot = 0
-        sp = 0
-        standOn = true
-        standState = StandRuntimeState()
-        combo = 0
-        comboTimer = 0
-        comboProgress = 0
-        timeStopState = TimeStopState()
-        timeStopLeft = 0
-        timeStopCooldownLeft = 0
-        ultimateLeft = 0
-        ultimateTotal = 1
-        ultimateTitle = ""
-        ultimateFreezesTime = false
-        ultimateTickAccum = 0
-        synergyName = ""
-        synergyUnit = nil
-        synergyApplied = false
-        skillCooldownLeft = 0
-        skillCooldownTotal = team[0].skillCooldown * cooldownMult
-        dodgeCooldownLeft = 0
-        swapCooldownLeft = 0
-        rippleCooldownLeft = 0
-        armorOffLeft = 0
-        barrierLeft = 0
-        barrierPos = .zero
-        regenAccum = 0
-        shootingStarPending = false
-        field.clearBarrierZones()
-        field.setCameraMode(.normal)
-        Haptics.stopRumble()
-        dodgeTime = 0
-        oraHeld = false
-        oraAccum = 0
-        punchCount = 0
-        parryCooldownLeft = 0
-        hitStopLeft = 0
-        hurtFlash = 0
-        impactFlash = 0.6
-        playerPos = CombatRules.startPlayer
-        bossPos = CombatRules.startBoss
-        moveVector = .zero
-        playerMoving = 0
-        gamepadMoveActive = false
-        parryWindowOpen = false
-        bossTelegraphRemaining = 0
-        bossTelegraphTotal = 0
-        bossTelegraphLabel = ""
-        bossAttack = .strike
-        menacingTimer = 0
-        dialogue = nil
+    func selectTrainingPlayer(_ id: String) {
+        selectedPlayerID = id
+    }
+
+    func selectTrainingDummy(_ id: String) {
+        selectedDummyID = id
+    }
+
+    func startTrainingFromSelection() {
+        startTraining(playerID: selectedPlayerID, dummyID: selectedDummyID)
+    }
+
+    func startTraining(playerID: String, dummyID: String) {
+        let pDef = FighterCatalog.fighter(id: playerID) ?? FighterCatalog.jotaro
+        let oDef: FighterDef
+        if dummyID == "mirror" {
+            oDef = pDef
+        } else {
+            oDef = FighterCatalog.fighter(id: dummyID) ?? FighterCatalog.vampireDIO
+        }
+        selectedPlayerID = pDef.id
+        selectedDummyID = dummyID
+        let spec = StageSpec(
+            id: "training", mode: .training, partLabel: "TRAINING", chapter: "ASBR LAB",
+            location: "Training Stage", quest: "PRACTICE COMBOS",
+            bossName: oDef.displayName, bossHP: CombatRules.maxHP, theme: .void,
+            introSpeaker: "LAB", introLine: "Practice your combos.",
+            midSpeaker: "LAB", midLine: "Keep the combo going!",
+            outroSpeaker: "LAB", outroLine: "Training complete.",
+            rewardPoints: 0, rewardXP: 0
+        )
+        mode = .training
+        stage = spec
+        prepareMatch(playerDef: pDef, opponentDef: oDef, spec: spec, isTraining: true)
+    }
+
+    private func prepareMatch(playerDef pDef: FighterDef, opponentDef oDef: FighterDef, spec: StageSpec, isTraining: Bool) {
+        playerDef = pDef
+        opponentDef = oDef
+        playerName = pDef.displayName
+        opponentName = oDef.displayName
+        opponentDefName = oDef.displayName
+        playerStandName = pDef.standName
+        opponentStandName = oDef.standName
+        playerMaxHP = CombatRules.maxHP
+        opponentMaxHP = CombatRules.maxHP
+        playerHP = playerMaxHP
+        opponentHP = opponentMaxHP
+        roundTimer = CombatRules.roundTime
+        roundNumber = 1
+        playerRoundWins = 0
+        opponentRoundWins = 0
+        training = TrainingFlags()
+        rewardLines = []
+        matchWinner = ""
+        inputHistory.removeAll()
         callouts.removeAll()
+        currentHitDamage = 0
+        frameAdvantage = nil
+        hitstunLabel = "NEUTRAL"
+        playerHeat = 0
+        opponentHeat = 0
+        playerGuard = CombatRules.maxGuard
+        opponentGuard = CombatRules.maxGuard
+        playerStandOn = true
+        opponentStandOn = true
+        opponentCombo = 0
+        standState = StandRuntimeState()
+        opponentStandState = StandRuntimeState()
+        lastDirectionLog = "N"
         paused = false
         screen = .battle
-        setBossState(.intro)
-
         field.applyStage(spec)
-        field.applyUnit(team[0])
-        field.setPlayerStandGlow(1)
-        field.setTimeStop(false)
+        field.configurePlayer(pDef)
+        field.configureOpponent(oDef)
+        field.setCameraMode(.normal)
         field.setDrama(0)
-        field.resetActors(playerPos: playerPos, bossPos: bossPos)
-
-        phase = .fighting
-        showBanner("READY?", subtitle: spec.partLabel + " · " + spec.location.uppercased(), duration: 1.6)
-        say(spec.introSpeaker, spec.introLine, duration: 3.4)
-        pushCallout(text: "ゴゴゴゴ", style: .menacing, large: false)
+        field.setFocus(player: true)
+        field.setTimeStop(false)
+        startRound(isTraining: isTraining)
         Haptics.prepare()
     }
 
+    private func startRound(isTraining: Bool) {
+        playerPos = CombatRules.startPlayer
+        opponentPos = CombatRules.startOpponent
+        playerHP = playerMaxHP
+        opponentHP = opponentMaxHP
+        playerGuard = CombatRules.maxGuard
+        opponentGuard = CombatRules.maxGuard
+        roundTimer = CombatRules.roundTime
+        playerMove = nil
+        opponentMove = nil
+        playerHitstun = 0
+        playerBlockstun = 0
+        playerStagger = 0
+        opponentHitstun = 0
+        opponentBlockstun = 0
+        opponentStagger = 0
+        playerDodgeTime = 0
+        playerDodgeInvuln = 0
+        playerDodgeCooldown = 0
+        opponentDodgeTime = 0
+        opponentDodgeInvuln = 0
+        opponentDodgeCooldown = 0
+        opponentJumpTime = 0
+        opponentJumpY = 0
+        playerGuarding = false
+        playerChainStep = 0
+        playerChainTimer = 0
+        playerLightHeld = false
+        playerLightHoldTime = 0
+        comboCount = 0
+        comboDamage = 0
+        comboTimer = 0
+        opponentCombo = 0
+        currentHitDamage = 0
+        frameAdvantage = nil
+        hitstunLabel = "NEUTRAL"
+        hitStopLeft = 0
+        attackerSlowMoLeft = 0
+        slowMoActive = false
+        koTimer = 0
+        koRoundResolved = false
+        retiredShown = false
+        timeUpFinish = false
+        attackTimerReset()
+        titleCard = nil
+        bannerTitle = nil
+        bannerSubtitle = nil
+        field.setCameraMode(.normal)
+        field.setDrama(0)
+        field.setFocus(player: true)
+        field.setPlayerStandGlow(1)
+        field.setBossStandGlow(1)
+        field.resetActors(playerPos: playerPos, bossPos: opponentPos)
+
+        if isTraining {
+            phase = .fighting
+            roundIntroStage = 2
+            roundIntroTime = 0
+            showBanner("TRAINING", subtitle: "\(playerDef.displayName) vs \(opponentDef.displayName)", big: false, duration: 1.2)
+            if training.infiniteHeat {
+                playerHeat = CombatRules.maxHeat
+                opponentHeat = CombatRules.maxHeat
+            }
+        } else {
+            phase = .roundIntro
+            roundIntroStage = 0
+            roundIntroTime = 0
+            showBanner("ROUND \(roundNumber)", subtitle: "BEST OF \(CombatRules.roundsToWin * 2 - 1)", big: true, duration: CombatRules.roundIntroTime)
+            pushCallout(text: "ROUND \(roundNumber)", style: .roundStart, large: true)
+        }
+    }
+
     func retryBattle() {
+        if mode == .training {
+            startTraining(playerID: selectedPlayerID, dummyID: selectedDummyID)
+            return
+        }
         let storyID = stage.mode == .story ? stage.id : nil
         startBattle(mode: mode, storyID: storyID)
     }
 
-    // MARK: - Player commands
+    // MARK: - Player input
 
     func setMove(_ vector: SIMD2<Float>) {
-        moveVector = vector
+        let clamped = SIMD2<Float>(max(-1, min(1, vector.x)), max(-1, min(1, vector.y)))
+        moveVector = clamped
+        logDirectionIfNeeded(clamped)
     }
 
-    /// Main ORA button: hold to barrage in Stand Mode, tap for a Ripple palm strike in User Mode.
-    /// During a clash QTE every press counts as a mash.
-    func oraPressed() {
-        guard phase == .fighting, !paused, ultimateLeft <= 0 else { return }
-        if clash.active {
-            clashMash()
+    private var playerCanAct: Bool {
+        playerHitstun <= 0 && playerStagger <= 0 && playerDodgeTime <= 0
+    }
+
+    func lightDown() {
+        guard canPress else { return }
+        logInput("L")
+        playerLightHeld = true
+        playerLightHoldTime = 0
+        guard playerCanAct else { return }
+        if let mv = playerMove {
+            if mv.kind == .light && mv.hit && playerChainTimer > 0 && playerChainStep < 3 {
+                startPlayerMove(kind: .light, step: playerChainStep + 1)
+            }
             return
         }
-        if !standOn {
-            rippleStrike()
+        startPlayerMove(kind: .light, step: 1)
+        Haptics.tap()
+    }
+
+    func lightUp() {
+        playerLightHeld = false
+        playerLightHoldTime = 0
+    }
+
+    func mediumDown() {
+        guard canPress else { return }
+        logInput("M")
+        guard playerCanAct else { return }
+        if let mv = playerMove {
+            if mv.hit && playerChainTimer > 0 && (mv.kind == .light || mv.kind == .medium) {
+                startPlayerMove(kind: .medium)
+            }
             return
         }
-        if !oraHeld {
-            oraHeld = true
-            oraAccum = 0
+        startPlayerMove(kind: .medium)
+        Haptics.tap()
+    }
+
+    func heavyDown() {
+        guard canPress else { return }
+        logInput("H")
+        guard playerCanAct else { return }
+        if let mv = playerMove {
+            guard mv.hit && playerChainTimer > 0 else { return }
+            if mv.kind == .light && mv.step >= 3 {
+                startPlayerMove(kind: .flourish)
+                pushCallout(text: "EASY BEAT!", style: .ora, large: false)
+                return
+            }
+            if mv.kind == .flourish {
+                tryPlayerSuper(cost: CombatRules.hhaCost, kind: .hha)
+                return
+            }
+            if mv.kind == .light || mv.kind == .medium {
+                startPlayerMove(kind: .heavy)
+                return
+            }
+            return
         }
+        startPlayerMove(kind: .heavy)
+        Haptics.tap()
     }
 
-    func oraReleased() {
-        oraHeld = false
-        oraAccum = 0
-    }
-
-    /// STAND toggle. During a boss wind-up it becomes the parry input.
     func tapStand() {
-        guard phase == .fighting, !paused, ultimateLeft <= 0 else { return }
-        if clash.active {
-            clashMash()
-            return
-        }
-        if bossState == .telegraph {
-            attemptParry()
-            return
-        }
-        standOn.toggle()
-        standState.isOn = standOn
-        pushCallout(text: standOn ? activeUnit.standName : "USER MODE", style: .menacing, large: false)
-        field.spawnSpark(at: field.playerHeadPosition(), color: standOn ? activeUnit.auraColor : UIColor.lightGray, bossHit: false)
+        guard canPress else { return }
+        logInput("STAND")
+        playerStandOn.toggle()
+        standState.isOn = playerStandOn
+        pushCallout(text: playerStandOn ? playerDef.standName : "USER MODE", style: .system, large: false)
+        field.spawnSpark(at: field.playerHeadPosition(), color: playerStandOn ? playerDef.auraColor : UIColor.lightGray, heavy: false)
         Haptics.tap()
-    }
-
-    /// HEAVY CLASH skill button: parry when the boss winds up, mash when a clash QTE is running.
-    func attemptClashInput() {
-        guard phase == .fighting, !paused, ultimateLeft <= 0 else { return }
-        if clash.active {
-            clashMash()
-            return
-        }
-        if bossState == .telegraph {
-            attemptParry()
-            return
-        }
-        pushCallout(text: "NO WIND-UP", style: .hit, large: false)
-    }
-
-    func clashMash() {
-        guard clash.active, phase == .fighting else { return }
-        clash.mash(power: CombatRules.clashMashPower * clashPowerMult)
-        Haptics.tap()
-        if clash.advantage >= 1.0 {
-            winClash()
-        }
     }
 
     func dodge() {
-        guard phase == .fighting, !paused, ultimateLeft <= 0, !clash.active, dodgeCooldownLeft <= 0 else { return }
-        let input = moveVector
-        var dir: SIMD2<Float>
-        if simd_length(input) > 0.2 {
-            let m = input / simd_length(input)
-            dir = m
-        } else {
-            let away = playerPos - bossPos
-            let d = simd_length(away)
-            if d > 0.001 {
-                let n = simd_normalize(away)
-                dir = SIMD2<Float>(n.x, n.z)
-            } else {
-                dir = SIMD2<Float>(0, 1)
-            }
+        guard canPress else { return }
+        logInput("DODGE")
+        guard playerCanAct, playerDodgeCooldown <= 0, playerDodgeTime <= 0 else { return }
+        let sign: Float = opponentPos.x >= playerPos.x ? 1 : -1
+        var dirX: Float = -sign
+        if abs(moveVector.x) > 0.3 {
+            dirX = moveVector.x > 0 ? 1 : -1
         }
-        dodgeDir = dir
-        dodgeCooldownLeft = CombatRules.dodgeCooldown * cooldownMult
-        oraHeld = false
-        oraAccum = 0
-        if activeUnit.kit == .fencing {
-            // Polnareff: Shooting Star dash covers more ground and cuts through the target.
-            dodgeTime = CombatRules.dodgeDuration * 1.75
-            shootingStarPending = true
-            pushCallout(text: "SHOOTING STAR!", style: .ora, large: false)
-            field.spawnSlash(at: field.playerHeadPosition() + SCNVector3(0, -0.35, 0), color: activeUnit.auraColor)
-        } else {
-            dodgeTime = CombatRules.dodgeDuration
-            shootingStarPending = false
-            pushCallout(text: "DODGE", style: .menacing, large: false)
-        }
-        field.spawnSpark(at: field.playerHeadPosition(), color: activeUnit.auraColor, bossHit: false)
+        let dirZ: Float = abs(moveVector.y) > 0.3 ? moveVector.y : 0
+        playerDodgeDir = SIMD2<Float>(dirX, dirZ)
+        playerDodgeTime = CombatRules.dodgeDuration
+        playerDodgeInvuln = CombatRules.dodgeInvuln
+        playerDodgeCooldown = CombatRules.dodgeCooldown
+        playerMove = nil
+        playerLightHeld = false
+        field.spawnDust(at: field.player.root.position)
         Haptics.tap()
     }
 
-    func useStandRush() {
-        guard phase == .fighting, !paused, ultimateLeft <= 0, !clash.active, skillCooldownLeft <= 0 else { return }
-        guard standOn else {
-            pushCallout(text: "STAND ON TO RUSH", style: .hit, large: false)
+    func flashCancel() {
+        guard canPress else { return }
+        logInput("FLASH")
+        guard let mv = playerMove, playerHeat >= CombatRules.flashCancelCost else { return }
+        let inRecovery = mv.elapsed >= mv.spec.startup + mv.spec.active
+        guard inRecovery else { return }
+        playerHeat -= CombatRules.flashCancelCost
+        playerMove = nil
+        playerChainStep = 0
+        playerChainTimer = 0
+        field.player.play(.idle)
+        impactFlash = max(impactFlash, 0.5)
+        field.spawnShockwave(at: SCNVector3(playerPos.x, 0.12, playerPos.z), color: UIColor.white, scale: 1.3)
+        field.spawnDecal(text: "FLASH CANCEL", at: field.playerHeadPosition() + SCNVector3(0, 0.4, 0.2), color: playerDef.auraColor, width: 1.9, hold: 0.2)
+        pushCallout(text: "FLASH CANCEL!", style: .system, large: true)
+        Haptics.parry()
+    }
+
+    func hhaDown() {
+        guard canPress else { return }
+        logInput("HHA")
+        tryPlayerSuper(cost: CombatRules.hhaCost, kind: .hha)
+    }
+
+    func ghaDown() {
+        guard canPress else { return }
+        logInput("GHA")
+        tryPlayerSuper(cost: CombatRules.ghaCost, kind: .gha)
+    }
+
+    private func tryPlayerSuper(cost: Double, kind: MoveKind) {
+        guard playerHeat >= cost else {
+            pushCallout(text: "NOT ENOUGH HEAT", style: .system, large: false)
             return
         }
-        let unit = activeUnit
-        skillCooldownTotal = unit.skillCooldown * cooldownMult
-        skillCooldownLeft = skillCooldownTotal
-
-        switch unit.kit {
-        case .ora:
-            starFingerRush(unit: unit)
-        case .fencing:
-            armorOffToggle(unit: unit)
-        case .emerald:
-            emeraldSplash(unit: unit)
-        case .knives:
-            knifeVolley(unit: unit)
-        case .overwrite:
-            realityOverwrite(unit: unit)
-        case .ripple:
-            standardRush(unit: unit)
+        guard playerCanAct else { return }
+        if let mv = playerMove {
+            guard mv.hit && playerChainTimer > 0 else { return }
         }
-    }
-
-    private func skillDamage(unit: SquadUnit) -> Double {
-        var dmg = unit.skillDamage * damageMult
-        if timeStopState.bossFrozen { dmg *= CombatRules.timeStopDamageMultiplier }
-        if bossState == .staggered { dmg *= CombatRules.staggerDamageMultiplier }
-        return dmg
-    }
-
-    private func applyRushExtras(unit: SquadUnit) {
-        if let status = unit.trait.status {
-            applyStatus(status, duration: status.duration + 1.0)
-        }
-        if unit.trait == .restore {
-            healActive(0.12)
-        }
-    }
-
-    private func standardRush(unit: SquadUnit) {
-        let toBoss = bossPos - playerPos
-        let dist = simd_length(toBoss)
-        if dist > CombatRules.oraEngageRange {
-            let dir = simd_normalize(toBoss)
-            playerPos = clampArena(playerPos + dir * min(dist - CombatRules.oraEngageRange, 1.4))
-        }
-        let dmg = skillDamage(unit: unit)
-        for i in 0..<3 {
-            let left = i % 2 == 0
-            field.player.triggerPunch(left: left)
-            field.spawnSpark(at: field.fistImpactPoint(left: left), color: unit.auraColor, bossHit: true)
-        }
-        field.spawnSlash(at: field.bossHeadPosition() + SCNVector3(0, -0.35, 0), color: unit.auraColor)
-        field.boss.flinch()
-        impactFlash = max(impactFlash, 0.35)
-        field.shake(0.3)
-        hitStopLeft = max(hitStopLeft, 0.05)
-        field.spawnDecal(text: unit.skillCry, at: field.bossHeadPosition() + SCNVector3(0, 0.45, 0.25), color: unit.auraColor, width: 1.9)
-        pushCallout(text: unit.skillName, style: .menacing, large: false)
-        Haptics.finisher()
-        applyRushExtras(unit: unit)
-        damageBoss(dmg)
-        if phase == .fighting {
-            registerComboHit()
-            addSP(8 * spGainMult)
-        }
-    }
-
-    private func starFingerRush(unit: SquadUnit) {
-        let toBoss = bossPos - playerPos
-        let dist = simd_length(toBoss)
-        let dir = dist > 0.001 ? simd_normalize(toBoss) : SIMD3<Float>(0, 0, -1)
-        if dist > CombatRules.starFingerRange {
-            playerPos = clampArena(playerPos + dir * min(dist - CombatRules.starFingerRange, 1.6))
-        }
-        let dmg = skillDamage(unit: unit) * CombatRules.starFingerDamageMultiplier
-        field.player.triggerPunch(left: true)
-        let hand = field.playerHeadPosition() + SCNVector3(0, -0.55, 0)
-        field.spawnSlash(at: field.bossHeadPosition() + SCNVector3(0, -0.35, 0), color: unit.auraColor, angle: 1.1)
-        field.spawnBurst(at: hand, color: unit.auraColor, bossHit: false)
-        field.spawnSpark(at: field.bossHeadPosition() + SCNVector3(0, -0.4, 0), color: unit.auraColor, bossHit: true)
-        field.spawnDecal(text: "STAR FINGER", at: field.bossHeadPosition() + SCNVector3(0, 0.5, 0.3), color: unit.auraColor, width: 2.1, hold: 0.35)
-        pushCallout(text: "STAR FINGER!", style: .ora, large: false)
-        if bossState != .staggered { field.boss.flinch() }
-        impactFlash = max(impactFlash, 0.4)
-        field.shake(0.35)
-        hitStopLeft = max(hitStopLeft, 0.06)
-        Haptics.finisher()
-        if timeStopState.activeLeft > 0 {
-            queuedDamage += dmg
-        } else {
-            damageBoss(dmg)
-        }
-        if phase == .fighting {
-            registerComboHit()
-            addSP(8 * spGainMult)
-        }
-    }
-
-    private func armorOffToggle(unit: SquadUnit) {
-        if armorOffLeft > 0 {
-            armorOffLeft = 0
-            pushCallout(text: "ARMOR ON", style: .menacing, large: false)
-            skillCooldownLeft = 1.0
-        } else {
-            armorOffLeft = CombatRules.armorOffDuration
-            pushCallout(text: "ARMOR OFF!", style: .ora, large: false)
-            field.spawnDecal(text: "ARMOR OFF", at: field.playerHeadPosition() + SCNVector3(0, 0.5, 0.2), color: unit.auraColor, width: 1.9, hold: 0.25)
-            field.spawnBurst(at: field.playerHeadPosition(), color: unit.auraColor, bossHit: false)
-            impactFlash = max(impactFlash, 0.25)
-            skillCooldownLeft = CombatRules.armorOffDuration
-            skillCooldownTotal = max(1.0, CombatRules.armorOffDuration)
-            Haptics.tap()
-        }
-    }
-
-    private func emeraldSplash(unit: SquadUnit) {
-        let dmg = skillDamage(unit: unit)
-        let target = bossPos
-        let green = UIColor(red: 0.25, green: 0.95, blue: 0.6, alpha: 1)
-        let total = 5
-        for i in 0..<total {
-            let spread = SIMD3<Float>(Float.random(in: -0.18...0.18), 0, Float.random(in: -0.12...0.12))
-            let delay = Double(i) * 0.045
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self = self, self.phase == .fighting else { return }
-                self.field.spawnProjectile(from: self.playerPos, to: target + spread, color: green, duration: 0.18) {
-                    self.field.spawnSpark(at: SCNVector3(target.x + spread.x, 1.3, target.z + spread.z), color: green, bossHit: true)
-                }
-            }
-        }
-        let mid = (playerPos + bossPos) * 0.5
-        barrierPos = mid
-        barrierLeft = CombatRules.emeraldBarrierDuration
-        field.clearBarrierZones()
-        field.spawnBarrierZone(at: mid, color: green)
-        field.player.triggerPunch(left: true)
-        field.boss.flinch()
-        impactFlash = max(impactFlash, 0.3)
-        field.shake(0.25)
-        field.spawnDecal(text: "エメラルドスプラッシュ", at: field.bossHeadPosition() + SCNVector3(0, 0.45, 0.3), color: green, width: 2.4, hold: 0.35)
-        pushCallout(text: "EMERALD SPLASH!", style: .status, large: false)
-        Haptics.hit()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { [weak self] in
-            guard let self = self, self.phase == .fighting else { return }
-            if self.timeStopState.activeLeft > 0 {
-                self.queuedDamage += dmg
-            } else {
-                self.damageBoss(dmg)
-                if self.phase == .fighting {
-                    self.applyStatus(.emerald, duration: CombatRules.tagStatusDuration + 2.0)
-                }
-            }
-            if self.phase == .fighting {
-                self.registerComboHit()
-                self.addSP(8 * self.spGainMult)
-            }
-        }
-    }
-
-    private func knifeVolley(unit: SquadUnit) {
-        let dmg = skillDamage(unit: unit)
-        let gold = UIColor(red: 1.0, green: 0.85, blue: 0.4, alpha: 1)
-        let total = CombatRules.knifeVolleyHits
-        for i in 0..<total {
-            let spread = SIMD3<Float>(Float.random(in: -0.16...0.16), 0, Float.random(in: -0.1...0.1))
-            let delay = Double(i) * 0.05
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self = self, self.phase == .fighting else { return }
-                let target = self.bossPos + spread
-                self.field.spawnProjectile(from: self.playerPos, to: target, color: UIColor(red: 1.0, green: 0.92, blue: 0.6, alpha: 1), duration: 0.16) {
-                    self.field.spawnSpark(at: SCNVector3(target.x, 1.3, target.z), color: gold, bossHit: false)
-                }
-            }
-        }
-        field.player.triggerPunch(left: false)
-        if bossState != .staggered { field.boss.flinch() }
-        field.spawnDecal(text: "無駄無駄無駄!", at: field.bossHeadPosition() + SCNVector3(0, 0.5, 0.3), color: gold, width: 2.4, hold: 0.35)
-        pushCallout(text: "KNIFE VOLLEY!", style: .muda, large: false)
-        impactFlash = max(impactFlash, 0.25)
-        field.shake(0.22)
-        Haptics.hit()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-            guard let self = self, self.phase == .fighting else { return }
-            if self.timeStopState.activeLeft > 0 {
-                self.queuedDamage += dmg
-            } else {
-                self.damageBoss(dmg)
-            }
-            if self.phase == .fighting {
-                self.registerComboHit()
-                self.addSP(8 * self.spGainMult)
-            }
-        }
-    }
-
-    private func realityOverwrite(unit: SquadUnit) {
-        let toBoss = bossPos - playerPos
-        let dist = simd_length(toBoss)
-        if dist > CombatRules.oraEngageRange + 0.3 {
-            let dir = simd_normalize(toBoss)
-            playerPos = clampArena(playerPos + dir * min(dist - CombatRules.oraEngageRange, 1.2))
-        }
-        let dmg = skillDamage(unit: unit) * CombatRules.overwriteDamageMultiplier
-        let gold = UIColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 1)
-        for i in 0..<3 {
-            field.player.triggerPunch(left: i % 2 == 0)
-        }
-        field.spawnLightning(at: field.bossHeadPosition() + SCNVector3(0, 0.2, 0), color: gold)
-        field.spawnBurst(at: field.bossHeadPosition(), color: gold, bossHit: true)
-        field.spawnDecal(text: "無駄無駄無駄!", at: field.bossHeadPosition() + SCNVector3(0, 0.6, 0.3), color: gold, width: 2.6, hold: 0.4)
-        pushCallout(text: "REALITY OVERWRITE!", style: .ultimate, large: false)
-        field.boss.flinch()
-        impactFlash = max(impactFlash, 0.55)
-        field.shake(0.5)
-        hitStopLeft = max(hitStopLeft, 0.07)
-        Haptics.finisher()
-        if timeStopState.activeLeft > 0 {
-            queuedDamage += dmg
-        } else {
-            damageBoss(dmg)
-        }
-        if phase == .fighting {
-            applyStatus(.weight, duration: 3.0)
-            registerComboHit()
-            addSP(10 * spGainMult)
-        }
-    }
-
-    func triggerTimeStop() {
-        guard phase == .fighting, !paused, ultimateLeft <= 0, !clash.active,
-              timeStopState.cooldownLeft <= 0,
-              timeStopState.activeLeft <= 0,
-              sp >= CombatRules.timeStopCost else { return }
-        sp -= CombatRules.timeStopCost
-        timeStopState.activeLeft = CombatRules.timeStopDuration
-        timeStopState.cooldownLeft = CombatRules.timeStopDuration + CombatRules.timeStopCooldown
-        timeStopLeft = timeStopState.activeLeft
-        timeStopCooldownLeft = timeStopState.cooldownLeft
-        impactFlash = 0.85
-        field.shake(0.4)
-        field.setDrama(0.7)
-        field.setTimeStop(true)
-        field.setCameraMode(.timeStop)
-        Haptics.startRumble(intensity: 0.6, duration: CombatRules.timeStopDuration)
-        let head = field.bossHeadPosition()
-        let ice = UIColor(red: 0.55, green: 0.8, blue: 1.0, alpha: 1)
-        field.spawnDecal(text: "TIME STOP", at: head + SCNVector3(0, 0.55, 0), color: ice, width: 2.6)
-        field.spawnDecal(text: "THE WORLD", at: head + SCNVector3(0, -0.1, 0.3), color: UIColor(red: 0.8, green: 0.9, blue: 1.0, alpha: 1), width: 2.2, hold: 0.5)
-        pushCallout(text: "TIME STOP!", style: .timeStop, large: true)
+        playerHeat = max(0, playerHeat - cost)
+        startPlayerMove(kind: kind)
+        let isGha = kind == .gha
+        titleCard = TitleCard(
+            fighterName: playerDef.displayName,
+            moveName: isGha ? playerDef.ghaName : playerDef.hhaName,
+            subtitle: isGha ? "GREAT HEART ATTACK" : "HEART HEAT ATTACK",
+            isGreat: isGha,
+            tint: playerDef.auraColor
+        )
+        titleCardUntil = clock + (isGha ? 1.5 : 1.15)
+        field.setFocus(player: true)
+        field.setCameraMode(isGha ? .gha : .hha)
+        field.setDrama(isGha ? 1.0 : 0.8)
+        impactFlash = max(impactFlash, isGha ? 0.85 : 0.6)
+        field.shake(isGha ? 0.5 : 0.35)
+        pushCallout(text: isGha ? "GHA!" : "HHA!", style: isGha ? .gha : .hha, large: true)
+        field.spawnDecal(
+            text: isGha ? playerDef.ghaName : playerDef.hhaName,
+            at: field.playerHeadPosition() + SCNVector3(0, 0.7, 0.2),
+            color: playerDef.auraColor,
+            width: 2.8,
+            hold: 0.5
+        )
         Haptics.clash()
     }
 
-    func triggerUltimate() {
-        guard phase == .fighting, !paused, ultimateLeft <= 0, !clash.active, sp >= CombatRules.ultimateCost else { return }
-        let unit = activeUnit
-        sp = 0
-        ultimateLeft = unit.ultimateDuration
-        ultimateTotal = unit.ultimateDuration
-        ultimateTitle = unit.ultimateName
-        ultimateFreezesTime = unit.freezesTime
-        ultimateTickAccum = 0
-        oraHeld = false
-        oraAccum = 0
-        timeStopState.ultimateFreezeLeft = unit.freezesTime ? unit.ultimateDuration : 0
-
-        // Stand Synergy: the next living teammate adds an assist.
-        let synergy = nextAliveUnit(excluding: activeSlot)
-        synergyUnit = synergy
-        synergyName = synergy?.name ?? ""
-        synergyApplied = synergy != nil
-        if let ally = synergy, let status = ally.trait.status {
-            applyStatus(status, duration: status.duration + 1.0)
+    private func moveSpec(kind: MoveKind, def: FighterDef, standOn: Bool, step: Int = 1) -> MoveSpec {
+        switch kind {
+        case .light: return FighterMoves.light(step: step, def: def, standOn: standOn)
+        case .medium: return FighterMoves.medium(def: def, standOn: standOn)
+        case .heavy: return FighterMoves.heavy(def: def, standOn: standOn)
+        case .flourish: return FighterMoves.flourish(def: def, standOn: standOn)
+        case .barrage: return FighterMoves.barrage(def: def, standOn: standOn)
+        case .hha: return FighterMoves.hha(def: def, standOn: standOn)
+        case .gha: return FighterMoves.gha(def: def, standOn: standOn)
         }
-        if unit.trait == .restore {
-            for i in unitHP.indices where unitHP[i] > 0 {
-                unitHP[i] = min(unitMaxHP[i], unitHP[i] + unitMaxHP[i] * 0.25)
-            }
-            pushCallout(text: "RESTORE!", style: .status, large: false)
-        }
-
-        // A cinematic finisher cancels the current boss wind-up.
-        bossTelegraphRemaining = 0
-        bossTelegraphTotal = 0
-        bossTelegraphLabel = ""
-        parryWindowOpen = false
-        setBossState(.recover)
-
-        impactFlash = 1.0
-        field.shake(0.55)
-        field.setDrama(1)
-        field.setCameraMode(.ultimate)
-        Haptics.startRumble(intensity: 0.8, duration: unit.ultimateDuration)
-        field.shatterBreakable()
-        refreshTimeStopVisual()
-
-        pushCallout(text: unit.ultimateCry, style: .ultimate, large: true)
-        let head = field.bossHeadPosition()
-        field.spawnDecal(text: unit.ultimateName, at: head + SCNVector3(0, 0.8, 0.2), color: unit.auraColor, width: 3.1, hold: 0.6)
-        if unit.freezesTime {
-            let ice = UIColor(red: 0.55, green: 0.8, blue: 1.0, alpha: 1)
-            field.spawnDecal(text: "TIME STOP", at: SCNVector3(0, 2.6, 0.2), color: ice, width: 2.4, hold: 0.4)
-            pushCallout(text: "TIME STOP!", style: .timeStop, large: false)
-        }
-        if let ally = synergy {
-            pushCallout(text: "SYNERGY: \(ally.name)", style: .menacing, large: false)
-        }
-        Haptics.clash()
     }
 
-    func swapSlot(_ slot: Int) {
-        guard phase == .fighting, !paused else { return }
-        performSwap(to: slot, forced: false, withAssist: ultimateLeft <= 0 && !clash.active)
+    private func animFor(_ kind: MoveKind) -> FighterAnim {
+        switch kind {
+        case .light: return .light
+        case .medium: return .medium
+        case .heavy: return .heavy
+        case .flourish: return .flourish
+        case .barrage: return .barrage
+        case .hha: return .hha
+        case .gha: return .gha
+        }
     }
 
-    func swapNext() {
-        guard phase == .fighting, !paused, ultimateLeft <= 0, !clash.active else { return }
-        let count = teamUnits.count
-        guard count > 1 else { return }
-        for offset in 1..<count {
-            let candidate = (activeSlot + offset) % count
-            if unitHP.indices.contains(candidate), unitHP[candidate] > 0 {
-                performSwap(to: candidate, forced: false, withAssist: true)
-                return
-            }
+    private func startPlayerMove(kind: MoveKind, step: Int = 1) {
+        let spec = moveSpec(kind: kind, def: playerDef, standOn: playerStandOn, step: step)
+        playerMove = ActiveMove(kind: kind, spec: spec, step: step)
+        playerChainTimer = 0
+        if kind == .light {
+            playerChainStep = step
+        } else if kind != .barrage {
+            playerChainStep = 0
+        }
+        field.player.play(animFor(kind), duration: kind == .barrage ? 0 : Float(spec.total))
+        if kind == .barrage {
+            pushCallout(text: playerDef.oraCry, style: playerDef.id == "dio" || playerDef.id == "dio_over_heaven" ? .muda : .ora, large: false)
+        }
+    }
+
+    private func startOpponentMove(kind: MoveKind) {
+        let spec = moveSpec(kind: kind, def: opponentDef, standOn: opponentStandOn, step: 1)
+        opponentMove = ActiveMove(kind: kind, spec: spec, step: 1)
+        field.boss.play(animFor(kind), duration: kind == .barrage ? 0 : Float(spec.total))
+        if kind == .hha || kind == .gha {
+            let isGha = kind == .gha
+            titleCard = TitleCard(
+                fighterName: opponentDef.displayName,
+                moveName: isGha ? opponentDef.ghaName : opponentDef.hhaName,
+                subtitle: isGha ? "GREAT HEART ATTACK" : "HEART HEAT ATTACK",
+                isGreat: isGha,
+                tint: opponentDef.auraColor
+            )
+            titleCardUntil = clock + (isGha ? 1.5 : 1.15)
+            field.setFocus(player: false)
+            field.setCameraMode(isGha ? .gha : .hha)
+            field.setDrama(isGha ? 1.0 : 0.8)
+            impactFlash = max(impactFlash, isGha ? 0.85 : 0.6)
+            field.shake(isGha ? 0.5 : 0.35)
+            pushCallout(text: isGha ? "GHA!" : "HHA!", style: isGha ? .gha : .hha, large: true)
+            field.spawnDecal(
+                text: isGha ? opponentDef.ghaName : opponentDef.hhaName,
+                at: field.bossHeadPosition() + SCNVector3(0, 0.7, 0.2),
+                color: opponentDef.auraColor,
+                width: 2.8,
+                hold: 0.5
+            )
+            Haptics.clash()
         }
     }
 
@@ -976,39 +787,82 @@ final class GameController: NSObject, ObservableObject {
         clock += dt
         hurtFlash = max(0, hurtFlash - dt * 2.4)
         impactFlash = max(0, impactFlash - dt * 4.2)
+        if titleCard != nil && clock >= titleCardUntil {
+            titleCard = nil
+        }
         if bannerTitle != nil && clock >= bannerUntil {
             bannerTitle = nil
             bannerSubtitle = nil
         }
-        if dialogue != nil && clock >= dialogueUntil {
-            dialogue = nil
-        }
-
-        let manifestation = standState.tick(dt: dt, isOn: standOn)
-        field.setPlayerStandGlow(Float(manifestation))
 
         pollGamepad()
 
-        if hitStopLeft > 0 {
-            // Impact hit-stop: freeze the fight for a few frames.
+        if screen != .battle {
+            if phase != .title { phase = .title }
+            field.tick(dt: dt, time: Float(clock))
+            return
+        }
+
+        let playerManifest = standState.tick(dt: dt, isOn: playerStandOn)
+        field.setPlayerStandGlow(Float(playerManifest))
+        let oppManifest = opponentStandState.tick(dt: dt, isOn: opponentStandOn)
+        field.setBossStandGlow(Float(oppManifest))
+
+        if paused {
+            field.tick(dt: 0.0001, time: Float(clock))
+            return
+        }
+
+        if hitStopLeft > 0 && phase == .fighting {
             hitStopLeft = max(0, hitStopLeft - dt)
+            field.setActorTargets(playerPos: playerPos, bossPos: opponentPos + SIMD3<Float>(0, opponentJumpY, 0))
+            field.tick(dt: dt * 0.04, time: Float(clock))
             return
         }
 
         switch phase {
-        case .title:
-            field.setTimeStop(false)
-            field.tick(dt: dt, playerMoving: 0, playerBarraging: false, bossFrozen: false)
-        case .victory, .defeat:
-            field.setTimeStop(false)
-            field.setDrama(0)
-            field.setCameraMode(phase == .victory ? .victory : .normal)
-            field.tick(dt: dt, playerMoving: 0, playerBarraging: false, bossFrozen: phase == .victory)
+        case .title, .victory, .defeat:
+            field.tick(dt: dt, time: Float(clock))
+
+        case .roundIntro:
+            roundIntroTime += dt
+            if roundIntroStage == 0 && roundIntroTime >= CombatRules.roundIntroTime {
+                roundIntroStage = 1
+                roundIntroTime = 0
+                showBanner("FIGHT!", subtitle: nil, big: true, duration: CombatRules.fightBannerTime)
+                pushCallout(text: "FIGHT!", style: .fight, large: true)
+                Haptics.clash()
+            } else if roundIntroStage == 1 && roundIntroTime >= CombatRules.fightBannerTime {
+                roundIntroStage = 2
+                phase = .fighting
+            }
+            field.tick(dt: dt, time: Float(clock))
+
         case .fighting:
-            if screen == .battle && paused {
-                field.tick(dt: 0, playerMoving: 0, playerBarraging: false, bossFrozen: true)
-            } else {
-                updateBattle(dt: dt)
+            updateBattle(rawDt: dt)
+            field.setActorTargets(playerPos: playerPos, bossPos: opponentPos + SIMD3<Float>(0, opponentJumpY, 0))
+            field.tick(dt: dt, time: Float(clock))
+            updateTrainingReadout()
+
+        case .ko:
+            koTimer += dt
+            let eff = koTimer < CombatRules.koSlowMoTime ? dt * CombatRules.koSlowMoScale : dt
+            field.tick(dt: eff, time: Float(clock))
+            if !retiredShown && koTimer >= CombatRules.koSlowMoTime {
+                retiredShown = true
+                slowMoActive = false
+                let winnerName = koLoserIsPlayer ? opponentDef.displayName : playerDef.displayName
+                if timeUpFinish {
+                    showBanner("TIME UP", subtitle: "\(winnerName) WINS", big: true, duration: CombatRules.retiredBannerTime)
+                } else {
+                    showBanner("RETIRED!", subtitle: "\(winnerName) WINS", big: true, duration: CombatRules.retiredBannerTime)
+                    pushCallout(text: "RETIRED!", style: .retired, large: true)
+                }
+                Haptics.success()
+            }
+            if retiredShown && koTimer >= CombatRules.koSlowMoTime + CombatRules.retiredBannerTime && !koRoundResolved {
+                koRoundResolved = true
+                resolveRound(winnerIsPlayer: !koLoserIsPlayer)
             }
         }
     }
@@ -1032,1032 +886,512 @@ final class GameController: NSObject, ObservableObject {
             setPaused(!paused)
             return
         }
-        guard paused == false, phase == .fighting else { return }
+        guard !paused, phase == .fighting else { return }
 
         let magnitude = sqrt(pad.moveX * pad.moveX + pad.moveY * pad.moveY)
         if magnitude > 0.2 {
             gamepadMoveActive = true
-            moveVector = SIMD2<Float>(pad.moveX, -pad.moveY)
+            setMove(SIMD2<Float>(pad.moveX, -pad.moveY))
         } else if gamepadMoveActive {
             gamepadMoveActive = false
             moveVector = .zero
         }
-        if pad.attackHeld && !previous.attackHeld { oraPressed() }
-        if !pad.attackHeld && previous.attackHeld { oraReleased() }
-        if pad.dodgePressed && !previous.dodgePressed { dodge() }
+        if pad.lightPressed && !previous.lightPressed { lightDown() }
+        if !pad.lightHeld && previous.lightHeld { lightUp() }
+        if pad.mediumPressed && !previous.mediumPressed { mediumDown() }
+        if pad.heavyPressed && !previous.heavyPressed { heavyDown() }
         if pad.standPressed && !previous.standPressed { tapStand() }
-        if pad.skillPressed && !previous.skillPressed { useStandRush() }
-        if pad.timeStopPressed && !previous.timeStopPressed { triggerTimeStop() }
-        if pad.ultimatePressed && !previous.ultimatePressed { triggerUltimate() }
+        if pad.dodgePressed && !previous.dodgePressed { dodge() }
+        if pad.hhaPressed && !previous.hhaPressed { hhaDown() }
+        if pad.ghaPressed && !previous.ghaPressed { ghaDown() }
+        if pad.flashPressed && !previous.flashPressed { flashCancel() }
     }
 
-    private func updateBattle(dt: Double) {
-        parryCooldownLeft = max(0, parryCooldownLeft - dt)
-        swapCooldownLeft = max(0, swapCooldownLeft - dt)
-        dodgeCooldownLeft = max(0, dodgeCooldownLeft - dt)
-        skillCooldownLeft = max(0, skillCooldownLeft - dt)
-        rippleCooldownLeft = max(0, rippleCooldownLeft - dt)
-        armorOffLeft = max(0, armorOffLeft - dt)
-        if barrierLeft > 0 {
-            barrierLeft = max(0, barrierLeft - dt)
-            if barrierLeft == 0 { field.clearBarrierZones() }
+    // MARK: - Battle simulation
+
+    private func updateBattle(rawDt: Double) {
+        if mode != .training {
+            roundTimer = max(0, roundTimer - rawDt)
         }
-        // DIO regeneration: heals slowly while he stands.
-        if activeUnit.kit == .knives, phase == .fighting, unitHP.indices.contains(activeSlot),
-           unitHP[activeSlot] > 0, unitHP[activeSlot] < unitMaxHP[activeSlot] {
-            regenAccum += dt * CombatRules.dioRegenPerSecond
-            if regenAccum >= 1.0 {
-                regenAccum = 0
-                healActive(1.0 / max(1, unitMaxHP[activeSlot]))
+
+        // Combo decay
+        if comboTimer > 0 {
+            comboTimer = max(0, comboTimer - rawDt)
+            if comboTimer == 0 {
+                comboCount = 0
+                comboDamage = 0
+                opponentBlockedOnce = false
             }
         }
 
-        // Time stop timers
-        timeStopState.cooldownLeft = max(0, timeStopState.cooldownLeft - dt)
-        if timeStopState.activeLeft > 0 {
-            timeStopState.activeLeft = max(0, timeStopState.activeLeft - dt)
-            if timeStopState.activeLeft == 0 {
-                finishTimeStopFreeze()
+        // Guard refill and heat rules
+        playerGuard = min(CombatRules.maxGuard, playerGuard + CombatRules.guardRefillPerSecond * rawDt)
+        opponentGuard = min(CombatRules.maxGuard, opponentGuard + CombatRules.guardRefillPerSecond * rawDt)
+        if mode == .training && training.infiniteHeat {
+            if playerHeat < CombatRules.maxHeat { playerHeat = CombatRules.maxHeat }
+            if opponentHeat < CombatRules.maxHeat { opponentHeat = CombatRules.maxHeat }
+        }
+
+        if attackerSlowMoLeft > 0 {
+            attackerSlowMoLeft = max(0, attackerSlowMoLeft - rawDt)
+        }
+        let oppScale = attackerSlowMoLeft > 0 ? CombatRules.attackerSlowMoScale : 1.0
+        slowMoActive = attackerSlowMoLeft > 0
+
+        // Light hold -> Stand Barrage
+        if playerLightHeld, let mv = playerMove, mv.kind == .light {
+            playerLightHoldTime += rawDt
+            if playerLightHoldTime >= CombatRules.barrageHoldToStart && (mv.hit || mv.elapsed >= mv.spec.startup) {
+                startPlayerMove(kind: .barrage)
+                playerChainStep = 0
+                playerLightHoldTime = 0
             }
         }
-        if ultimateLeft > 0 {
-            timeStopState.ultimateFreezeLeft = max(0, timeStopState.ultimateFreezeLeft - dt)
-        }
-        timeStopLeft = timeStopState.activeLeft
-        timeStopCooldownLeft = timeStopState.cooldownLeft
-        let timeStopped = timeStopState.bossFrozen
 
-        // Clash QTE: the tug-of-war runs on its own clock and freezes everything else.
-        if clash.active {
-            clash.tick(dt: dt, bossPull: CombatRules.clashBossPull + 0.015 * Double(max(0, bossPhase - 1)))
-            syncParryHint()
-            field.setCameraMode(.clash)
-            field.setActorTargets(playerPos: playerPos, bossPos: bossPos)
-            field.tick(dt: dt, playerMoving: 0, playerBarraging: false, bossFrozen: false)
-            if clash.active {
-                if clash.advantage <= 0.0 {
-                    loseClash()
-                } else if clash.timeLeft <= 0 {
-                    if clash.advantage >= CombatRules.clashTimeoutWinAdvantage {
-                        winClash()
-                    } else {
-                        loseClash()
-                    }
+        updatePlayerTimers(dt: rawDt)
+        updateOpponentTimers(dt: rawDt * oppScale)
+        updatePlayerMove(dt: rawDt)
+        updateOpponentMove(dt: rawDt * oppScale)
+        if phase != .fighting { return }
+        updatePlayerMovement(dt: rawDt)
+        updateOpponent(dt: rawDt * oppScale)
+        resolvePositions()
+
+        if phase != .fighting { return }
+        if opponentHP <= 0 {
+            startKO(loserIsPlayer: false)
+        } else if playerHP <= 0 {
+            startKO(loserIsPlayer: true)
+        } else if mode != .training && roundTimer <= 0 {
+            startTimeout()
+        }
+    }
+
+    private func updatePlayerTimers(dt: Double) {
+        playerDodgeCooldown = max(0, playerDodgeCooldown - dt)
+        if playerDodgeInvuln > 0 { playerDodgeInvuln = max(0, playerDodgeInvuln - dt) }
+        if playerDodgeTime > 0 {
+            playerDodgeTime = max(0, playerDodgeTime - dt)
+            if playerDodgeTime == 0 && playerStagger <= 0 && playerHitstun <= 0 && playerBlockstun <= 0 {
+                field.player.play(playerGuarding ? .guard : .idle)
+            }
+        }
+        if playerStagger > 0 {
+            playerStagger = max(0, playerStagger - dt)
+            if playerStagger == 0 && playerHitstun <= 0 && playerBlockstun <= 0 && playerMove == nil && playerDodgeTime <= 0 {
+                field.player.play(playerGuarding ? .guard : .idle)
+            }
+        }
+        if playerHitstun > 0 {
+            playerHitstun = max(0, playerHitstun - dt)
+            if playerHitstun == 0 && playerStagger <= 0 && playerBlockstun <= 0 && playerMove == nil && playerDodgeTime <= 0 {
+                field.player.play(playerGuarding ? .guard : .idle)
+            }
+        }
+        if playerBlockstun > 0 {
+            playerBlockstun = max(0, playerBlockstun - dt)
+            if playerBlockstun == 0 && playerStagger <= 0 && playerHitstun <= 0 && playerMove == nil && playerDodgeTime <= 0 {
+                field.player.play(playerGuarding ? .guard : .idle)
+            }
+        }
+        if playerChainTimer > 0 {
+            playerChainTimer = max(0, playerChainTimer - dt)
+            if playerChainTimer == 0 && playerMove == nil {
+                playerChainStep = 0
+            }
+        }
+    }
+
+    private func updateOpponentTimers(dt: Double) {
+        opponentDodgeCooldown = max(0, opponentDodgeCooldown - dt)
+        if opponentDodgeInvuln > 0 { opponentDodgeInvuln = max(0, opponentDodgeInvuln - dt) }
+        if opponentDodgeTime > 0 { opponentDodgeTime = max(0, opponentDodgeTime - dt) }
+        if opponentJumpTime > 0 { opponentJumpTime = max(0, opponentJumpTime - dt) }
+        if opponentStagger > 0 {
+            opponentStagger = max(0, opponentStagger - dt)
+            if opponentStagger == 0 && opponentHitstun <= 0 && opponentBlockstun <= 0 && opponentMove == nil {
+                field.boss.play(.idle)
+            }
+        }
+        if opponentHitstun > 0 {
+            opponentHitstun = max(0, opponentHitstun - dt)
+            if opponentHitstun == 0 && opponentStagger <= 0 && opponentBlockstun <= 0 && opponentMove == nil {
+                field.boss.play(.idle)
+            }
+        }
+        if opponentBlockstun > 0 {
+            opponentBlockstun = max(0, opponentBlockstun - dt)
+            if opponentBlockstun == 0 && opponentStagger <= 0 && opponentHitstun <= 0 && opponentMove == nil {
+                field.boss.play(.idle)
+            }
+        }
+    }
+
+    private func updatePlayerMove(dt: Double) {
+        guard let mv = playerMove else { return }
+        mv.elapsed += dt
+        let activeStart = mv.spec.startup
+        let activeEnd = mv.spec.startup + mv.spec.active
+        let active = mv.elapsed >= activeStart && mv.elapsed < activeEnd
+
+        if mv.kind == .barrage {
+            if active {
+                mv.barrageAccum += dt
+                while mv.barrageAccum >= CombatRules.barrageTick && playerMove === mv {
+                    mv.barrageAccum -= CombatRules.barrageTick
+                    resolvePlayerAttack(move: mv)
+                }
+            }
+            if mv.expired {
+                playerMove = nil
+                playerChainStep = 0
+                if playerStagger <= 0 && playerHitstun <= 0 && playerBlockstun <= 0 && playerDodgeTime <= 0 {
+                    field.player.play(playerGuarding ? .guard : .idle)
                 }
             }
             return
         }
 
-        updateStatuses(dt: dt)
-
-        // Combo window. Paused while the world is frozen.
-        if comboTimer > 0 && !timeStopped && ultimateLeft <= 0 {
-            comboTimer = max(0, comboTimer - dt)
-            if comboTimer == 0 { combo = 0 }
+        if active && !mv.resolved {
+            mv.resolved = true
+            resolvePlayerAttack(move: mv)
         }
-        comboProgress = comboTimer / CombatRules.comboWindow
-
-        playerMoving = 0
-        if ultimateLeft > 0 {
-            updateUltimate(dt: dt)
-        } else if phase == .fighting {
-            updatePlayer(dt: dt)
-            if phase == .fighting {
-                updateBoss(dt: dt, timeStopped: timeStopped)
+        if mv.expired {
+            playerMove = nil
+            if mv.kind == .hha || mv.kind == .gha {
+                field.setDrama(0)
+                field.setCameraMode(.normal)
+                field.setFocus(player: true)
+                titleCard = nil
+            }
+            if playerStagger <= 0 && playerHitstun <= 0 && playerBlockstun <= 0 && playerDodgeTime <= 0 {
+                field.player.play(playerGuarding ? .guard : .idle)
             }
         }
+    }
 
-        if phase == .fighting {
-            // Never let the two fighters overlap.
-            let offset = playerPos - bossPos
-            let dist = simd_length(offset)
-            if dist < 1.05 && dist > 0.0001 {
-                let push = simd_normalize(offset) * ((1.05 - dist) * 0.5)
-                playerPos += push
-                bossPos -= push
+    private func updateOpponentMove(dt: Double) {
+        guard let mv = opponentMove else { return }
+        mv.elapsed += dt
+        let activeStart = mv.spec.startup
+        let activeEnd = mv.spec.startup + mv.spec.active
+        let active = mv.elapsed >= activeStart && mv.elapsed < activeEnd
+
+        if mv.kind == .barrage {
+            if active {
+                mv.barrageAccum += dt
+                while mv.barrageAccum >= CombatRules.barrageTick && opponentMove === mv {
+                    mv.barrageAccum -= CombatRules.barrageTick
+                    resolveOpponentAttack(move: mv)
+                }
             }
-            playerPos = clampArena(playerPos)
-            bossPos = clampArena(bossPos)
-            syncParryHint()
-        } else {
-            parryWindowOpen = false
-            oraHeld = false
-            clash.finish()
-        }
-
-        let bossFrozenForVisuals = timeStopped || (ultimateLeft > 0 && ultimateFreezesTime)
-        field.setActorTargets(playerPos: playerPos, bossPos: bossPos)
-        refreshTimeStopVisual()
-        field.setDrama(ultimateLeft > 0 ? 1 : 0)
-        updateCameraMode(timeStopped: bossFrozenForVisuals)
-        field.tick(dt: dt, playerMoving: playerMoving, playerBarraging: oraHeld && ultimateLeft <= 0, bossFrozen: bossFrozenForVisuals)
-    }
-
-    private func updateCameraMode(timeStopped: Bool) {
-        if ultimateLeft > 0 {
-            field.setCameraMode(.ultimate)
-        } else if clash.active {
-            field.setCameraMode(.clash)
-        } else if timeStopped {
-            field.setCameraMode(.timeStop)
-        } else {
-            field.setCameraMode(.normal)
-        }
-    }
-
-    private func refreshTimeStopVisual() {
-        field.setTimeStop(timeStopState.isVisualActive)
-    }
-
-    private func syncParryHint() {
-        let remaining = max(0, bossTelegraphDuration - bossStateTime)
-        let windowOpen = phase == .fighting
-            && bossState == .telegraph
-            && standOn
-            && parryCooldownLeft <= 0
-            && remaining <= CombatRules.parryWindow
-            && simd_distance(playerPos, bossPos) <= CombatRules.parryRange
-        if windowOpen != parryWindowOpen {
-            parryWindowOpen = windowOpen
-        }
-    }
-
-    // MARK: - Player update
-
-    private func updatePlayer(dt: Double) {
-        var kitSpeed = 1.0
-        if armorOffLeft > 0 && activeUnit.kit == .fencing {
-            kitSpeed = CombatRules.armorOffSpeedMultiplier
-        }
-        let speed = Float(activeUnit.moveSpeed * standState.speedMultiplier * kitSpeed * (1 + 0.05 * Double(rippleRank)))
-
-        // Dodge dash (brief invulnerability). Polnareff's dash becomes the Shooting Star strike.
-        if dodgeTime > 0 {
-            dodgeTime = max(0, dodgeTime - dt)
-            let dashSpeed = activeUnit.kit == .fencing ? CombatRules.dodgeSpeed * 1.35 : CombatRules.dodgeSpeed
-            playerPos.x += dodgeDir.x * dashSpeed * Float(dt)
-            playerPos.z += dodgeDir.y * dashSpeed * Float(dt)
-            playerPos = clampArena(playerPos)
-            playerMoving = 1
-            if dodgeTime == 0 && shootingStarPending {
-                shootingStarPending = false
-                if simd_distance(playerPos, bossPos) <= 2.2 && phase == .fighting {
-                    let unit = activeUnit
-                    let dmg = unit.skillDamage * 0.65 * damageMult
-                    field.spawnSlash(at: field.bossHeadPosition() + SCNVector3(0, -0.3, 0), color: unit.auraColor, angle: 0.6)
-                    field.spawnDecal(text: "ズキュゥゥゥン", at: field.bossHeadPosition() + SCNVector3(0, 0.4, 0.25), color: unit.auraColor, width: 1.8, hold: 0.2)
-                    if bossState != .staggered { field.boss.flinch() }
-                    hitStopLeft = max(hitStopLeft, 0.035)
-                    Haptics.finisher()
-                    damageBoss(dmg)
+            if mv.expired {
+                opponentMove = nil
+                if opponentStagger <= 0 && opponentHitstun <= 0 && opponentBlockstun <= 0 {
+                    field.boss.play(.idle)
                 }
             }
             return
         }
 
-        if !oraHeld {
-            let input = moveVector
-            let inputLength = simd_length(input)
-            let magnitude = min(inputLength, 1)
-            if magnitude > 0.1 {
-                let dir = input / max(inputLength, 0.0001)
-                playerPos.x += dir.x * speed * Float(dt) * magnitude
-                playerPos.z += dir.y * speed * Float(dt) * magnitude
-                playerMoving = magnitude
+        if active && !mv.resolved {
+            mv.resolved = true
+            resolveOpponentAttack(move: mv)
+        }
+        if mv.expired {
+            opponentMove = nil
+            if mv.kind == .hha || mv.kind == .gha {
+                field.setDrama(0)
+                field.setCameraMode(.normal)
+                field.setFocus(player: true)
+                titleCard = nil
             }
-            playerPos = clampArena(playerPos)
-            oraAccum = 0
+            if opponentStagger <= 0 && opponentHitstun <= 0 && opponentBlockstun <= 0 {
+                field.boss.play(.idle)
+            }
+        }
+    }
+
+    // MARK: - Hit resolution (player -> opponent)
+
+    private func resolvePlayerAttack(move: ActiveMove) {
+        guard phase == .fighting, opponentHP > 0 else { return }
+        let spec = move.spec
+        let distX = abs(opponentPos.x - playerPos.x)
+        let dz = abs(opponentPos.z - playerPos.z)
+        guard distX <= spec.range + 0.22, dz <= 1.05 else { return }
+        if opponentDodgeInvuln > 0 || opponentJumpY > 0.25 { return }
+
+        let canBlock = opponentStagger <= 0 && opponentHitstun <= 0 && opponentDodgeTime <= 0
+        let wantsBlock: Bool
+        if mode == .training {
+            wantsBlock = training.guardAll || (training.guardAfterFirst && opponentBlockedOnce)
+        } else {
+            wantsBlock = aiBlocking
+        }
+
+        if canBlock && wantsBlock {
+            move.blocked = true
+            if move.kind != .barrage {
+                move.hit = true
+                move.resolved = true
+            }
+            opponentGuard = max(0, opponentGuard - spec.guardDamage)
+            opponentBlockstun = max(opponentBlockstun, spec.blockstun)
+            if opponentMove == nil && opponentStagger <= 0 {
+                field.boss.play(.guard)
+            }
+            playerHeat = min(CombatRules.maxHeat, playerHeat + (move.kind == .barrage ? 1 : 3))
+            opponentHeat = min(CombatRules.maxHeat, opponentHeat + 3)
+            let guardPos = SCNVector3((playerPos.x + opponentPos.x) * 0.5, 1.15, (playerPos.z + opponentPos.z) * 0.5 + 0.1)
+            field.spawnShockwave(at: guardPos, color: UIColor(red: 0.45, green: 0.8, blue: 1.0, alpha: 1), scale: 0.8)
+            if move.kind != .barrage {
+                field.spawnBurst(at: guardPos, color: UIColor(red: 0.55, green: 0.85, blue: 1.0, alpha: 1), heavy: false)
+                let remaining = max(0, spec.total - move.elapsed)
+                frameAdvantage = Int(((spec.blockstun - remaining) * 60.0).rounded())
+                hitStopLeft = max(hitStopLeft, 0.025)
+                Haptics.tap()
+            }
+            pushBack(attackerIsPlayer: true, amount: spec.pushback)
+
+            if opponentGuard <= 0 {
+                opponentGuard = CombatRules.guardCrushRecover
+                opponentStagger = CombatRules.guardCrushStagger
+                opponentHitstun = 0
+                opponentBlockstun = 0
+                opponentMove = nil
+                field.boss.play(.guardCrush)
+                pushCallout(text: "GUARD CRUSH!", style: .guardCrush, large: true)
+                impactFlash = max(impactFlash, 0.6)
+                field.shake(0.4)
+                field.spawnDecal(text: "GUARD CRUSH", at: field.bossHeadPosition() + SCNVector3(0, 0.5, 0.2), color: UIColor(red: 0.6, green: 0.9, blue: 1.0, alpha: 1), width: 2.2, hold: 0.3)
+                Haptics.clash()
+            }
             return
         }
 
-        // ORA barrage: dash toward the boss, then punch while the button is held.
-        let toBoss = bossPos - playerPos
-        let dist = simd_length(toBoss)
-        if dist > CombatRules.oraEngageRange {
-            let dir = simd_normalize(toBoss)
-            let step = min(dist - CombatRules.oraEngageRange, CombatRules.oraDashSpeed * Float(dt))
-            playerPos += dir * step
-            playerPos = clampArena(playerPos)
-            playerMoving = 1
-            oraAccum = 0
-            return
+        // Hit
+        move.hit = true
+        if move.kind != .barrage {
+            move.resolved = true
         }
-
-        oraAccum = min(oraAccum + dt, CombatRules.oraTick * 3)
-        while oraAccum >= CombatRules.oraTick {
-            oraAccum -= CombatRules.oraTick
-            performOraPunch()
-            if phase != .fighting { break }
+        let counter = opponentMove != nil && opponentMove!.elapsed < opponentMove!.spec.startup
+        var dmg = spec.damage
+        if counter && move.kind != .barrage {
+            dmg *= CombatRules.counterMultiplier
         }
-    }
-
-    private func rippleStrike() {
-        guard phase == .fighting, rippleCooldownLeft <= 0 else { return }
-        rippleCooldownLeft = CombatRules.rippleStrikeCooldown * cooldownMult
-        let toBoss = bossPos - playerPos
-        let dist = simd_length(toBoss)
-        if dist > CombatRules.oraEngageRange {
-            let dir = simd_normalize(toBoss)
-            playerPos = clampArena(playerPos + dir * min(dist - CombatRules.oraEngageRange, 0.8))
+        opponentHP = max(0, opponentHP - dmg)
+        if mode == .training && training.infiniteHP {
+            opponentHP = opponentMaxHP
         }
-        addSP(6 * spGainMult)
-        let unit = activeUnit
-        let dmg = unit.oraDamage * CombatRules.rippleStrikeMultiplier * (1 + 0.1 * Double(rippleRank)) * damageMult
-        let leftHand = punchCount % 2 == 0
-        punchCount += 1
-        field.player.triggerPunch(left: leftHand)
-        field.spawnSpark(at: field.fistImpactPoint(left: leftHand), color: UIColor(red: 1.0, green: 0.92, blue: 0.5, alpha: 1), bossHit: true)
-        field.spawnDecal(text: "ドンッ", at: field.bossHeadPosition() + SCNVector3(0, 0.3, 0.25), color: UIColor(red: 1.0, green: 0.85, blue: 0.4, alpha: 1), width: 1.4, hold: 0.15)
-        if bossState != .staggered { field.boss.flinch() }
-        registerComboHit()
-        damageBoss(dmg)
-        if combo % 5 == 0 && phase == .fighting {
-            pushCallout(text: "RIPPLE OVERDRIVE!", style: .ora, large: false)
-        }
-        Haptics.hit()
-    }
-
-    private func performOraPunch() {
-        guard phase == .fighting, ultimateLeft <= 0, bossHP > 0 else { return }
-        let unit = activeUnit
-        let leftHand = punchCount % 2 == 0
-        punchCount += 1
-
-        var dmg = unit.oraDamage * standState.damageMultiplier * damageMult
-        if timeStopState.bossFrozen { dmg *= CombatRules.timeStopDamageMultiplier }
-        if bossState == .staggered { dmg *= CombatRules.staggerDamageMultiplier }
-
-        field.player.triggerPunch(left: leftHand)
-        field.spawnSpark(at: field.fistImpactPoint(left: leftHand), color: unit.auraColor, bossHit: true)
-        if bossState != .staggered { field.boss.flinch() }
-        if punchCount % 4 == 0 {
-            field.spawnSlash(at: field.bossHeadPosition() + SCNVector3(0, -0.3, 0), color: unit.auraColor, angle: Float(punchCount % 3) * 0.7 - 0.7)
-        }
-        if punchCount % 8 == 0 {
-            hitStopLeft = max(hitStopLeft, 0.03)
-        }
-
-        registerComboHit()
-        if timeStopState.activeLeft > 0 {
-            // SP-bought Time Stop: hits are queued and land when time resumes.
-            queuedDamage += dmg
-            if punchCount % 8 == 0 {
-                pushCallout(text: "QUEUED +\(Int(dmg.rounded()))", style: .timeStop, large: false)
-            }
-        } else {
-            if standState.isOn {
-                addSP(CombatRules.spPerPunch * spGainMult)
-            }
-            damageBoss(dmg)
-        }
-        if punchCount % 6 == 0 && phase == .fighting {
-            pushCallout(text: unit.oraCry, style: .ora, large: false)
-            Haptics.tap()
-        }
-        if punchCount % 11 == 0 {
-            field.spawnDecal(text: unit.oraCry, at: field.bossHeadPosition() + SCNVector3(0, 0.35, 0.2), color: unit.auraColor, width: 1.9)
-        }
-    }
-
-    private func updateUltimate(dt: Double) {
-        guard phase == .fighting else { return }
-        let unit = activeUnit
-        ultimateLeft = max(0, ultimateLeft - dt)
-        ultimateTickAccum += dt
-
-        var safety = 0
-        while ultimateTickAccum >= CombatRules.ultimateTick && phase == .fighting && safety < 4 {
-            ultimateTickAccum -= CombatRules.ultimateTick
-            safety += 1
-            var dmg = unit.ultimateDamage * (CombatRules.ultimateTick / max(0.01, unit.ultimateDuration)) * damageMult
-            if synergyApplied { dmg *= 1.0 + CombatRules.synergyBonus }
-            let leftHand = punchCount % 2 == 0
-            punchCount += 1
-            field.player.triggerPunch(left: leftHand)
-            field.spawnSpark(at: field.fistImpactPoint(left: leftHand), color: unit.auraColor, bossHit: true)
-            if bossState != .staggered { field.boss.flinch() }
-            damageBoss(dmg, silent: true)
-            if phase == .fighting { registerComboHit() }
-            if punchCount % 7 == 0 && phase == .fighting {
-                pushCallout(text: unit.oraCry, style: .ora, large: false)
-            }
-        }
-
-        if phase == .fighting && ultimateLeft <= 0 {
-            endUltimate()
-        }
-    }
-
-    private func endUltimate() {
-        ultimateLeft = 0
-        ultimateTickAccum = 0
-        ultimateFreezesTime = false
-        timeStopState.ultimateFreezeLeft = 0
-        ultimateTitle = ""
-        synergyApplied = false
-        refreshTimeStopVisual()
-        Haptics.stopRumble()
-        field.shake(0.35)
-        impactFlash = max(impactFlash, 0.6)
-        if phase == .fighting {
-            setBossState(.recover)
-            pushCallout(text: activeUnit.oraCry, style: .ora, large: true)
-        }
-    }
-
-    // MARK: - Parry / clash
-
-    private func attemptParry() {
-        let remaining = max(0, bossTelegraphDuration - bossStateTime)
-        let dist = simd_distance(playerPos, bossPos)
-        switch ParryGate.evaluate(standOn: standOn, cooldownLeft: parryCooldownLeft, telegraphRemaining: remaining, distance: dist) {
-        case .perfect:
-            parryCooldownLeft = CombatRules.parryCooldown
-            resolveClash()
-        case .tooEarly:
-            parryCooldownLeft = CombatRules.parryCooldown
-            pushCallout(text: "TOO SOON!", style: .hit, large: false)
-            Haptics.tap()
-        case .standOff:
-            pushCallout(text: "STAND IS OFF", style: .hit, large: false)
-        case .cooldown:
-            break
-        case .outOfRange:
-            pushCallout(text: "TOO FAR", style: .hit, large: false)
-        }
-    }
-
-    private func resolveClash() {
-        let mid = (playerPos + bossPos) * 0.5
-        field.boss.stagger()
-        field.player.triggerPunch(left: punchCount % 2 == 0)
-        punchCount += 1
-
-        setBossState(.staggered)
-        registerComboHit()
-        addSP(CombatRules.spPerParry * spGainMult)
-        impactFlash = 1.0
-        hurtFlash = 0
-        field.shake(0.45)
-        field.shatterBreakable()
-        hitStopLeft = 0.05
-        Haptics.parry()
-        Haptics.finisher()
-
-        let gold = UIColor(red: 1.0, green: 0.85, blue: 0.3, alpha: 1)
-        field.spawnSpark(at: SCNVector3(mid.x, 1.45, mid.z), color: gold, bossHit: true)
-        field.spawnDecal(text: "CLASH!!", at: SCNVector3(mid.x, 2.2, mid.z + 0.35), color: gold, width: 2.4)
-        pushCallout(text: "CLASH!!", style: .clash, large: true)
-
-        // The clash pushes both fighters apart.
-        let away = playerPos - bossPos
-        let d = simd_length(away)
-        if d > 0.001 {
-            let dir = simd_normalize(away)
-            playerPos = clampArena(playerPos + dir * 0.3)
-            bossPos = clampArena(bossPos - dir * 0.15)
-        }
-    }
-
-    private func startClash() {
-        clash.start()
-        setBossState(.clash)
-        oraHeld = false
-        oraAccum = 0
-
-        // Pull both fighters to the middle for the rush collision.
-        let mid = (playerPos + bossPos) * 0.5
-        playerPos = clampArena(SIMD3<Float>(mid.x - 0.55, 0, mid.z))
-        bossPos = clampArena(SIMD3<Float>(mid.x + 0.55, 0, mid.z))
-
-        impactFlash = 0.9
-        field.shake(0.5)
-        field.setDrama(1)
-        field.setCameraMode(.clash)
-        hitStopLeft = max(hitStopLeft, 0.04)
-        Haptics.startRumble(intensity: 0.85, duration: CombatRules.clashDuration)
-        field.spawnDecal(text: "オラオラオラ!", at: SCNVector3(mid.x, 2.3, mid.z + 0.4), color: activeUnit.auraColor, width: 2.4, hold: 0.5)
-        field.spawnDecal(text: "MUDA MUDA!", at: SCNVector3(mid.x, 1.35, mid.z + 0.5), color: UIColor(red: 1.0, green: 0.3, blue: 0.45, alpha: 1), width: 2.0, hold: 0.5)
-        pushCallout(text: "CLASH!!", style: .clash, large: true)
-        Haptics.clash()
-    }
-
-    private func winClash() {
-        guard clash.active else { return }
-        clash.finish()
-        let unit = activeUnit
-        let dmg = CombatRules.clashWinDamage * clashDamageMult * damageMult
-        let mid = (playerPos + bossPos) * 0.5
-
-        field.setDrama(0)
-        field.setCameraMode(.normal)
-        Haptics.stopRumble()
-        field.player.triggerPunch(left: true)
-        field.player.triggerPunch(left: false)
-        field.spawnSpark(at: SCNVector3(mid.x, 1.4, mid.z), color: UIColor(red: 1.0, green: 0.9, blue: 0.4, alpha: 1), bossHit: true)
-        field.spawnDecal(text: "オラオラオラ!", at: SCNVector3(mid.x, 2.3, mid.z + 0.4), color: unit.auraColor, width: 2.6, hold: 0.45)
-        field.shatterBreakable()
-        impactFlash = 1.0
-        field.shake(0.55)
-        hitStopLeft = 0.09
-        addSP(CombatRules.clashWinSP * spGainMult)
-        registerComboHit()
-        registerComboHit()
-        pushCallout(text: "CLASH WIN!!", style: .clash, large: true)
-        Haptics.success()
-        Haptics.finisher()
-
-        setBossState(.approach)
-        damageBoss(dmg)
-        if phase == .fighting {
-            setBossState(.staggered)
-            field.boss.stagger()
-            bossPos = clampArena(bossPos + SIMD3<Float>(0.35, 0, -0.1))
-        }
-    }
-
-    private func loseClash() {
-        guard clash.active else { return }
-        clash.finish()
-        field.setDrama(0)
-        field.setCameraMode(.normal)
-        Haptics.stopRumble()
-        field.boss.triggerPunch(left: true)
-        field.boss.triggerPunch(left: false)
-        let mid = (playerPos + bossPos) * 0.5
-        field.spawnDecal(text: "MUDA MUDA MUDA!", at: SCNVector3(mid.x, 2.2, mid.z + 0.4), color: UIColor(red: 1.0, green: 0.3, blue: 0.45, alpha: 1), width: 2.6, hold: 0.45)
-        pushCallout(text: "MUDA MUDA!", style: .muda, large: true)
-        impactFlash = 0.5
-        field.shake(0.5)
-        hitStopLeft = 0.07
-        bossState = .recover
-        bossStateTime = 0
-        damagePlayer(CombatRules.clashWinDamage * 0.5, source: "CLASH")
-        if phase == .fighting {
-            let away = playerPos - bossPos
-            let d = simd_length(away)
-            if d > 0.001 {
-                let dir = simd_normalize(away)
-                playerPos = clampArena(playerPos + dir * 0.6)
-            }
-        }
-        Haptics.failure()
-    }
-
-    // MARK: - Boss AI
-
-    private func setBossState(_ state: BossState) {
-        bossState = state
-        bossStateTime = 0
-        if state != .telegraph {
-            bossTelegraphTotal = 0
-            bossTelegraphRemaining = 0
-            bossTelegraphLabel = ""
-            parryWindowOpen = false
-        }
-        if state != .staggered {
-            field.boss.windup = 0
-        }
-    }
-
-    private func beginTelegraph(dist: Float, phase: Int) {
-        setBossState(.telegraph)
-        let overHeaven = isBossOverHeaven
-        let roll = Int.random(in: 0..<100)
-        let attack: BossAttack
-        if phase >= 3 && overHeaven && roll < 40 {
-            attack = .ultimate
-        } else if phase >= 3 && roll < 26 {
-            attack = .ultimate
-        } else if dist < CombatRules.bossClashRange && roll < (phase >= 3 ? 64 : (phase == 2 ? 58 : 52)) {
-            attack = .clash
-        } else if phase >= 3 && roll < 78 {
-            attack = .rush
-        } else if phase >= 2 && roll < 90 {
-            attack = .knives
-        } else {
-            attack = .strike
-        }
-        bossAttack = attack
-        switch attack {
-        case .clash:
-            bossTelegraphDuration = phase >= 3 ? 0.9 : (phase == 2 ? 1.0 : 1.1)
-            bossTelegraphLabel = "RUSH CLASH!"
-        case .rush:
-            bossTelegraphDuration = CombatRules.bossRushTelegraph
-            bossTelegraphLabel = overHeaven ? "OVERWRITE DASH!" : "RUSH DASH!"
-        case .knives:
-            bossTelegraphDuration = CombatRules.bossKnifeTelegraph
-            bossTelegraphLabel = "KNIFE VOLLEY!"
-        case .ultimate:
-            bossTelegraphDuration = CombatRules.bossUltimateTelegraph
-            bossTelegraphLabel = overHeaven ? "REALITY OVERWRITE!" : "TIME STOP PUNISH!"
-        case .strike:
-            bossTelegraphDuration = phase == 3 ? 0.72 : (phase == 2 ? 0.82 : CombatRules.bossStrikeTelegraph)
-            bossTelegraphLabel = "HEAVY STRIKE"
-        }
-        bossTelegraphTotal = bossTelegraphDuration
-        bossTelegraphRemaining = bossTelegraphDuration
-        menacingTimer = 0
-        if attack == .ultimate {
-            let gold = UIColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 1)
-            field.spawnLightning(at: field.bossHeadPosition(), color: gold)
-            Haptics.startRumble(intensity: 0.55, duration: bossTelegraphDuration)
-        }
-    }
-
-    private func resolveTelegraphEnd() {
-        bossTelegraphRemaining = 0
-        bossTelegraphTotal = 0
-        bossTelegraphLabel = ""
-        parryWindowOpen = false
-        field.boss.windup = 0
-        let red = UIColor(red: 1.0, green: 0.3, blue: 0.3, alpha: 1)
-        let gold = UIColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 1)
-        let green = UIColor(red: 0.25, green: 0.95, blue: 0.6, alpha: 1)
-
-        switch bossAttack {
-        case .strike:
-            setBossState(.strike)
-            let leftHand = Bool.random()
-            field.boss.triggerPunch(left: leftHand)
-            field.spawnSpark(at: field.fistImpactPoint(left: leftHand), color: red, bossHit: false)
-            if simd_distance(playerPos, bossPos) <= CombatRules.bossStrikeRange {
-                let bonus = bossPhase >= 3 ? 1.25 : 1.0
-                damagePlayer(CombatRules.bossStrikeDamage * bonus, source: "HIT")
-                Haptics.finisher()
-            } else {
-                pushCallout(text: "DODGED", style: .hit, large: false)
-            }
-
-        case .clash:
-            if simd_distance(playerPos, bossPos) <= CombatRules.bossClashRange + 0.3 && dodgeTime <= 0 {
-                startClash()
-            } else {
-                setBossState(.recover)
-                pushCallout(text: "EVADED", style: .hit, large: false)
-            }
-
-        case .rush:
-            // Kakyoin's Emerald Barrier interrupts a boss dash that crosses the zone.
-            if barrierLeft > 0 {
-                let toBarrier = simd_distance(bossPos, barrierPos)
-                let toPlayer = simd_length(playerPos - bossPos)
-                if toBarrier < CombatRules.emeraldBarrierRadius + 1.0 && toPlayer > 1.4 {
-                    barrierLeft = 0
-                    field.clearBarrierZones()
-                    field.spawnBurst(at: SCNVector3(barrierPos.x, 1.0, barrierPos.z), color: green, bossHit: true)
-                    field.spawnDecal(text: "メメタァ", at: SCNVector3(barrierPos.x, 1.8, barrierPos.z), color: green, width: 1.8, hold: 0.3)
-                    pushCallout(text: "TRIPWIRE! BARRIER BREAK", style: .status, large: false)
-                    setBossState(.staggered)
-                    field.boss.stagger()
-                    hitStopLeft = max(hitStopLeft, 0.05)
-                    Haptics.parry()
-                    return
-                }
-            }
-            setBossState(.strike)
-            let toPlayer = playerPos - bossPos
-            let d = simd_length(toPlayer)
-            let dir = d > 0.001 ? simd_normalize(toPlayer) : SIMD3<Float>(0, 0, -1)
-            bossPos = clampArena(bossPos + dir * min(max(0, d - 1.05), 3.2))
-            field.boss.triggerPunch(left: true)
-            field.boss.triggerPunch(left: false)
-            field.spawnSpark(at: field.bossHeadPosition() + SCNVector3(0, -0.5, 0), color: red, bossHit: false)
-            field.spawnDecal(text: "ドドド", at: field.bossHeadPosition() + SCNVector3(0, 0.5, 0.3), color: red, width: 1.4, hold: 0.2)
-            hitStopLeft = max(hitStopLeft, 0.03)
-            if simd_distance(playerPos, bossPos) <= CombatRules.bossStrikeRange && dodgeTime <= 0 {
-                damagePlayer(CombatRules.bossRushDamage, source: "RUSH")
-            } else {
-                pushCallout(text: "SIDESTEP", style: .hit, large: false)
-            }
-
-        case .knives:
-            setBossState(.strike)
-            field.boss.triggerPunch(left: false)
-            let total = bossPhase >= 3 ? 7 : 5
-            for i in 0..<total {
-                let delay = Double(i) * 0.06
-                let spread = SIMD3<Float>(Float.random(in: -0.16...0.16), 0, Float.random(in: -0.12...0.12))
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                    guard let self = self, self.phase == .fighting else { return }
-                    let target = self.playerPos + spread
-                    self.field.spawnProjectile(from: self.bossPos, to: target, color: gold, duration: 0.16) {
-                        self.field.spawnSpark(at: SCNVector3(target.x, 1.2, target.z), color: gold, bossHit: false)
-                        if self.phase == .fighting && self.dodgeTime <= 0 && self.ultimateLeft <= 0 {
-                            self.damagePlayer(CombatRules.bossKnifeDamage, source: "KNIFE")
-                        }
-                    }
-                }
-            }
-            Haptics.hit()
-
-        case .ultimate:
-            setBossState(.strike)
-            field.spawnLightning(at: SCNVector3(playerPos.x, 0.4, playerPos.z), color: gold)
-            field.spawnDecal(
-                text: isBossOverHeaven ? "無駄無駄無駄!" : "ロードローラー",
-                at: SCNVector3(playerPos.x, 2.2, playerPos.z + 0.3),
-                color: gold,
-                width: 2.8,
-                hold: 0.5
-            )
-            impactFlash = max(impactFlash, 0.55)
-            field.shake(0.6)
-            hitStopLeft = max(hitStopLeft, 0.06)
-            Haptics.finisher()
-            if dodgeTime <= 0 {
-                damagePlayer(CombatRules.bossUltimateDamage, source: isBossOverHeaven ? "OVERWRITE" : "TIME STOP")
-            } else {
-                pushCallout(text: "EVADED", style: .hit, large: false)
-            }
-        }
-    }
-
-    private func updateBoss(dt: Double, timeStopped: Bool) {
-        if timeStopped { return }
-        bossStateTime += dt
-        let phase = max(1, bossPhase)
-        let slow = StatusEffect.slowMultiplier(bossStatuses)
-
-        switch bossState {
-        case .intro:
-            if bossStateTime >= 1.15 {
-                setBossState(.approach)
-            }
-
-        case .approach:
-            let baseSpeed: Float = phase >= 3 ? 1.55 : (phase == 2 ? 1.3 : 0.95)
-            let speed = baseSpeed * Float(slow)
-            let toPlayer = playerPos - bossPos
-            let dist = simd_length(toPlayer)
-            if dist > 1.45 {
-                let dir = simd_normalize(toPlayer)
-                bossPos.x += dir.x * speed * Float(dt)
-                bossPos.z += dir.z * speed * Float(dt)
-                bossPos = clampArena(bossPos)
-            }
-            if bossStateTime > 0.4 && (dist < 1.9 || bossStateTime > 2.4 / slow) {
-                beginTelegraph(dist: dist, phase: phase)
-            }
-
-        case .telegraph:
-            let remaining = max(0, bossTelegraphDuration - bossStateTime)
-            bossTelegraphRemaining = remaining
-            field.boss.windup = Float(min(1.0, bossStateTime / max(0.01, bossTelegraphDuration - 0.12)))
-
-            menacingTimer -= dt
-            if menacingTimer <= 0 {
-                menacingTimer = phase >= 2 ? 0.2 : 0.32
-                let color = phase >= 2
-                    ? UIColor(red: 1.0, green: 0.3, blue: 0.35, alpha: 1)
-                    : UIColor(red: 0.7, green: 0.5, blue: 1.0, alpha: 1)
-                let glyphs = bossAttack == .clash ? ["ゴゴゴ", "メメタァ"] : ["ゴゴゴ", "ドドド", "メメタァ"]
-                let glyph = glyphs[Int.random(in: 0..<glyphs.count)]
-                let pos = field.bossHeadPosition() + SCNVector3(Float.random(in: -0.9...0.9), Float.random(in: 0.0...0.7), 0.3)
-                field.spawnDecal(text: glyph, at: pos, color: color, width: 1.0, hold: 0.2)
-            }
-
-            if remaining <= 0 {
-                resolveTelegraphEnd()
-            }
-
-        case .strike:
-            if bossStateTime >= 0.24 {
-                setBossState(.recover)
-            }
-
-        case .recover:
-            let baseRecover: Double = phase >= 3 ? 0.34 : (phase == 2 ? 0.42 : 0.68)
-            if bossStateTime >= baseRecover / slow {
-                setBossState(.approach)
-            }
-
-        case .staggered:
-            if bossStateTime >= CombatRules.clashStagger {
-                field.boss.staggerTimer = 0
-                setBossState(.approach)
-            }
-
-        case .clash:
-            break
-
-        case .dead:
-            break
-        }
-    }
-
-    // MARK: - Status effects, damage, combo, SP
-
-    private func applyStatus(_ kind: StatusKind, duration: Double) {
-        guard phase == .fighting else { return }
-        if let index = bossStatuses.firstIndex(where: { $0.kind == kind }) {
-            bossStatuses[index].remaining = max(bossStatuses[index].remaining, duration)
-        } else {
-            bossStatuses.append(StatusEffect(kind: kind, remaining: duration))
-        }
-        Haptics.tap()
-    }
-
-    private func updateStatuses(dt: Double) {
-        guard !bossStatuses.isEmpty else { return }
-        var index = 0
-        while index < bossStatuses.count {
-            bossStatuses[index].remaining -= dt
-            let kind = bossStatuses[index].kind
-            if kind.damagePerSecond > 0 && phase == .fighting {
-                bossStatuses[index].tickAccum += dt
-                while bossStatuses[index].tickAccum >= 0.5 && phase == .fighting {
-                    bossStatuses[index].tickAccum -= 0.5
-                    damageBoss(kind.damagePerSecond * 0.5 * damageMult, silent: true)
-                }
-            }
-            index += 1
-        }
-        bossStatuses.removeAll { $0.remaining <= 0 }
-    }
-
-    private func damageBoss(_ amount: Double, silent: Bool = false) {
-        guard phase == .fighting else { return }
-        let layerSize = bossMaxHP / Double(CombatRules.bossArmorLayers)
-        let oldLayer = Int(ceil(bossHP / max(1, layerSize)))
-        let newHP = max(0, bossHP - amount)
-        let newLayer = newHP > 0 ? Int(ceil(newHP / max(1, layerSize))) : 0
-        bossHP = newHP
-        if newHP <= 0 {
-            triggerVictory()
-            return
-        }
-
-        // Phase escalation at 2/3 and 1/3 health
-        let newPhase: Int
-        if newHP <= bossMaxHP / 3 {
-            newPhase = 3
-        } else if newHP <= bossMaxHP * 2 / 3 {
-            newPhase = 2
-        } else {
-            newPhase = 1
-        }
-        if newPhase > bossPhase {
-            bossPhase = newPhase
-            impactFlash = max(impactFlash, 0.85)
-            field.shake(0.4)
-            field.shatterBreakable()
-            pushCallout(text: "PHASE \(newPhase)!", style: .muda, large: true)
-            say(stage.midSpeaker, stage.midLine, duration: 3.0)
-            showBanner("PHASE \(newPhase)", subtitle: newPhase == 2 ? "STAND AWAKENS" : "FINAL FURY", duration: 1.4)
-        }
-
-        // Armor layer break: extra stagger and shockwave.
-        if newLayer < oldLayer && !silent {
-            impactFlash = max(impactFlash, 0.9)
-            field.shake(0.45)
-            field.shatterBreakable()
-            hitStopLeft = max(hitStopLeft, 0.05)
-            field.spawnDecal(text: "バキッ", at: field.bossHeadPosition() + SCNVector3(0, 0.5, 0.2), color: UIColor(red: 1.0, green: 0.85, blue: 0.4, alpha: 1), width: 1.5)
-            pushCallout(text: "ARMOR BREAK!", style: .clash, large: false)
-            Haptics.hit()
-            if bossState == .approach || bossState == .recover || bossState == .intro {
-                setBossState(.staggered)
-                field.boss.stagger()
-            }
-        }
-    }
-
-    private func damagePlayer(_ amount: Double, source: String = "HIT") {
-        guard phase == .fighting, ultimateLeft <= 0, bossState != .staggered, dodgeTime <= 0 else { return }
-        let dmg = amount * standState.damageTakenMultiplier
-        unitHP[activeSlot] = max(0, unitHP[activeSlot] - dmg)
-        hurtFlash = min(1, hurtFlash + 0.7)
-        impactFlash = max(impactFlash, 0.25)
-        field.shake(0.3)
-        resetCombo()
-        field.player.flinch()
-        pushCallout(text: "\(source) -\(Int(dmg.rounded()))", style: .hit, large: false)
-        Haptics.hit()
-
-        if unitHP[activeSlot] <= 0 {
-            handleUnitDown()
-        }
-    }
-
-    private func healActive(_ fraction: Double) {
-        guard unitHP.indices.contains(activeSlot) else { return }
-        let amount = unitMaxHP[activeSlot] * fraction
-        unitHP[activeSlot] = min(unitMaxHP[activeSlot], unitHP[activeSlot] + amount)
-    }
-
-    private func registerComboHit() {
-        combo += 1
+        currentHitDamage = dmg
+        comboDamage += dmg
+        comboCount += 1
         comboTimer = CombatRules.comboWindow
-        comboProgress = 1
+        opponentHitstun = max(opponentHitstun, spec.hitstun)
+        opponentBlockstun = 0
+        opponentMove = nil
+        if spec.knockdown && move.kind != .barrage {
+            opponentHitstun = max(opponentHitstun, 0.9)
+        }
+        if opponentStagger <= 0 {
+            field.boss.play(.hitstun, duration: Float(opponentHitstun))
+        }
+        playerHeat = min(CombatRules.maxHeat, playerHeat + spec.meterGain)
+        opponentHeat = min(CombatRules.maxHeat, opponentHeat + 4)
+        if move.kind != .barrage {
+            playerChainTimer = CombatRules.chainWindow
+            let remaining = max(0, spec.total - move.elapsed)
+            frameAdvantage = Int(((spec.hitstun - remaining) * 60.0).rounded())
+        }
+        opponentBlockedOnce = true
+
+        let color = playerDef.auraColor
+        if move.kind == .barrage {
+            let left = Int(clock * 20) % 2 == 0
+            let fistPos = playerStandOn ? field.standFistPoint(left: left) : field.fistImpactPoint(left: left)
+            field.spawnPunchTrail(at: fistPos, color: color)
+            field.spawnPunchTrail(
+                at: SCNVector3(opponentPos.x + Float.random(in: -0.2...0.2), 1.2 + Float.random(in: -0.35...0.35), opponentPos.z + 0.12),
+                color: color
+            )
+            hitStopLeft = max(hitStopLeft, 0.012)
+            Haptics.tap()
+            if comboCount % 6 == 0 {
+                pushCallout(text: comboCount >= 12 ? playerDef.oraCry : "\(comboCount) HITS!", style: styleForOra(), large: comboCount >= 12)
+            }
+        } else {
+            let hitPos = SCNVector3(opponentPos.x, 1.25, opponentPos.z + 0.18)
+            let bigHit = move.kind == .heavy || move.kind == .flourish || move.kind == .hha || move.kind == .gha
+            field.spawnSpark(at: hitPos, color: color, heavy: bigHit)
+            if move.kind != .light {
+                field.spawnSlash(at: hitPos + SCNVector3(0, 0.1, 0.12), color: color, angle: Float.random(in: -0.8...0.8))
+            }
+            let hs: Double
+            switch move.kind {
+            case .light: hs = CombatRules.hitStopLight
+            case .medium: hs = CombatRules.hitStopMedium
+            default: hs = CombatRules.hitStopHeavy
+            }
+            hitStopLeft = max(hitStopLeft, hs)
+            impactFlash = max(impactFlash, move.kind == .light ? 0.2 : 0.4)
+            field.shake(move.kind == .light ? 0.15 : (move.kind == .gha ? 0.6 : 0.32))
+            Haptics.hit()
+            if comboCount == 2 || comboCount == 5 || comboCount == 10 || comboCount == 15 || comboCount == 20 {
+                pushCallout(text: "\(comboCount) HITS!", style: .combo, large: comboCount >= 10)
+            }
+        }
+
+        if counter && move.kind != .barrage {
+            pushCallout(text: "COUNTER!", style: .counter, large: true)
+            field.spawnDecal(text: "COUNTER!", at: SCNVector3(opponentPos.x, 2.2, opponentPos.z + 0.2), color: UIColor(red: 1.0, green: 0.9, blue: 0.35, alpha: 1), width: 2.0, hold: 0.3)
+            Haptics.parry()
+        }
+
+        if move.kind == .hha || move.kind == .gha {
+            pushCallout(text: move.kind == .gha ? "GHA!" : "HHA!", style: move.kind == .gha ? .gha : .hha, large: true)
+            field.spawnDecal(text: playerDef.oraCry, at: field.bossHeadPosition() + SCNVector3(0, 0.5, 0.2), color: playerDef.auraColor, width: 2.4, hold: 0.4)
+            if move.kind == .gha {
+                field.spawnLightning(at: SCNVector3(opponentPos.x, 0.6, opponentPos.z), color: playerDef.auraColor)
+                Haptics.finisher()
+            }
+        }
+
+        pushBack(attackerIsPlayer: true, amount: spec.pushback)
     }
 
-    private func resetCombo() {
-        combo = 0
+    private func styleForOra() -> CalloutStyle {
+        (playerDef.id == "dio" || playerDef.id == "dio_over_heaven") ? .muda : .ora
+    }
+
+    // MARK: - Hit resolution (opponent -> player)
+
+    private func resolveOpponentAttack(move: ActiveMove) {
+        guard phase == .fighting, playerHP > 0 else { return }
+        let spec = move.spec
+        let distX = abs(opponentPos.x - playerPos.x)
+        let dz = abs(opponentPos.z - playerPos.z)
+        guard distX <= spec.range + 0.22, dz <= 1.05 else { return }
+
+        // Dodge i-frames and Stylish Evade
+        if playerDodgeInvuln > 0 {
+            if !move.evaded {
+                move.evaded = true
+                if move.kind != .barrage {
+                    move.resolved = true
+                }
+                let early = playerDodgeTime > CombatRules.dodgeDuration - CombatRules.stylishEvadeWindow
+                if early {
+                    attackerSlowMoLeft = CombatRules.attackerSlowMoTime
+                    playerHeat = min(CombatRules.maxHeat, playerHeat + 15)
+                    pushCallout(text: "STYLISH EVADE!", style: .counter, large: true)
+                    field.spawnShockwave(at: SCNVector3(playerPos.x, 0.5, playerPos.z), color: UIColor.white, scale: 1.2)
+                    field.spawnDecal(text: "STYLISH", at: field.playerHeadPosition() + SCNVector3(0, 0.45, 0.2), color: UIColor.white, width: 1.9, hold: 0.25)
+                    impactFlash = max(impactFlash, 0.45)
+                    field.shake(0.25)
+                    Haptics.parry()
+                }
+            }
+            return
+        }
+
+        let canBlock = playerStagger <= 0 && playerHitstun <= 0 && playerDodgeTime <= 0
+        if canBlock && playerGuarding {
+            if move.kind != .barrage {
+                move.hit = true
+                move.resolved = true
+            }
+            playerGuard = max(0, playerGuard - spec.guardDamage)
+            playerBlockstun = max(playerBlockstun, spec.blockstun)
+            if playerMove == nil && playerStagger <= 0 {
+                field.player.play(.guard)
+            }
+            let guardPos = SCNVector3((playerPos.x + opponentPos.x) * 0.5, 1.15, (playerPos.z + opponentPos.z) * 0.5 + 0.1)
+            field.spawnShockwave(at: guardPos, color: UIColor(red: 0.45, green: 0.8, blue: 1.0, alpha: 1), scale: 0.8)
+            if move.kind != .barrage {
+                field.spawnBurst(at: guardPos, color: UIColor(red: 0.55, green: 0.85, blue: 1.0, alpha: 1), heavy: false)
+                hitStopLeft = max(hitStopLeft, 0.025)
+                Haptics.tap()
+            }
+            playerHeat = min(CombatRules.maxHeat, playerHeat + (move.kind == .barrage ? 1 : 4))
+            opponentHeat = min(CombatRules.maxHeat, opponentHeat + 3)
+            pushBack(attackerIsPlayer: false, amount: spec.pushback)
+
+            if playerGuard <= 0 {
+                playerGuard = CombatRules.guardCrushRecover
+                playerStagger = CombatRules.guardCrushStagger
+                playerHitstun = 0
+                playerBlockstun = 0
+                playerMove = nil
+                playerLightHeld = false
+                field.player.play(.guardCrush)
+                pushCallout(text: "GUARD CRUSH!", style: .guardCrush, large: true)
+                impactFlash = max(impactFlash, 0.6)
+                field.shake(0.4)
+                field.spawnDecal(text: "GUARD CRUSH", at: field.playerHeadPosition() + SCNVector3(0, 0.5, 0.2), color: UIColor(red: 0.6, green: 0.9, blue: 1.0, alpha: 1), width: 2.2, hold: 0.3)
+                Haptics.clash()
+            }
+            return
+        }
+
+        // Hit
+        move.hit = true
+        if move.kind != .barrage {
+            move.resolved = true
+        }
+        let dmg = spec.damage
+        playerHP = max(0, playerHP - dmg)
+        if mode == .training && training.infiniteHP {
+            playerHP = playerMaxHP
+        }
+        currentHitDamage = dmg
+        opponentCombo += 1
+        comboCount = 0
+        comboDamage = 0
         comboTimer = 0
-        comboProgress = 0
-    }
+        opponentBlockedOnce = false
+        playerHitstun = max(playerHitstun, spec.hitstun)
+        playerBlockstun = 0
+        playerMove = nil
+        playerChainStep = 0
+        playerChainTimer = 0
+        playerLightHeld = false
+        if playerStagger <= 0 {
+            field.player.play(.hitstun, duration: Float(playerHitstun))
+        }
+        playerHeat = min(CombatRules.maxHeat, playerHeat + 4)
+        opponentHeat = min(CombatRules.maxHeat, opponentHeat + spec.meterGain)
 
-    private func addSP(_ amount: Double) {
-        sp = min(CombatRules.maxSP, max(0, sp + amount))
-    }
-
-    private func handleUnitDown() {
-        pushCallout(text: "\(activeUnit.name) DOWN!", style: .hit, large: true)
-        let count = teamUnits.count
-        for offset in 1..<max(2, count) {
-            let candidate = (activeSlot + offset) % count
-            if unitHP.indices.contains(candidate), unitHP[candidate] > 0 {
-                performSwap(to: candidate, forced: true, withAssist: false)
-                return
+        let hitPos = SCNVector3(playerPos.x, 1.25, playerPos.z + 0.18)
+        let color = opponentDef.auraColor
+        if move.kind == .barrage {
+            field.spawnPunchTrail(at: hitPos, color: color)
+            hitStopLeft = max(hitStopLeft, 0.012)
+            Haptics.tap()
+        } else {
+            field.spawnSpark(at: hitPos, color: color, heavy: spec.knockdown)
+            field.spawnSlash(at: hitPos + SCNVector3(0, 0.1, 0.12), color: color, angle: Float.random(in: -0.8...0.8))
+            let hs: Double
+            switch move.kind {
+            case .light: hs = CombatRules.hitStopLight
+            case .medium: hs = CombatRules.hitStopMedium
+            default: hs = CombatRules.hitStopHeavy
+            }
+            hitStopLeft = max(hitStopLeft, hs)
+            impactFlash = max(impactFlash, 0.3)
+            hurtFlash = min(1, hurtFlash + 0.7)
+            field.shake(0.32)
+            Haptics.hit()
+            if move.kind == .hha || move.kind == .gha {
+                field.spawnDecal(text: opponentDef.oraCry, at: field.playerHeadPosition() + SCNVector3(0, 0.5, 0.2), color: opponentDef.auraColor, width: 2.4, hold: 0.4)
+                field.spawnLightning(at: SCNVector3(playerPos.x, 0.6, playerPos.z), color: opponentDef.auraColor)
+                Haptics.finisher()
             }
         }
-        triggerDefeat()
+        pushBack(attackerIsPlayer: false, amount: spec.pushback)
     }
 
-    private func nextAliveUnit(excluding slot: Int) -> SquadUnit? {
-        let team = teamUnits
-        guard team.count > 1 else { return nil }
-        for offset in 1..<team.count {
-            let candidate = (slot + offset) % team.count
-            if candidate != slot && unitHP.indices.contains(candidate) && unitHP[candidate] > 0 {
-                return team[candidate]
-            }
-        }
-        return nil
-    }
-
-    private func performSwap(to slot: Int, forced: Bool, withAssist: Bool = false) {
-        guard slot != activeSlot, unitHP.indices.contains(slot), unitHP[slot] > 0 else { return }
-        if !forced && swapCooldownLeft > 0 { return }
-        if !forced && ultimateLeft > 0 { return }
-
-        activeSlot = slot
-        swapCooldownLeft = CombatRules.swapCooldown
-        oraAccum = 0
-        oraHeld = false
-        skillCooldownTotal = activeUnit.skillCooldown * cooldownMult
-        field.applyUnit(activeUnit)
-        impactFlash = max(impactFlash, 0.4)
-        field.shake(0.18)
-        field.spawnDecal(text: activeUnit.standName, at: field.playerHeadPosition() + SCNVector3(0, 0.4, 0.3), color: activeUnit.auraColor, width: 2.2)
-        pushCallout(text: "TAG: \(activeUnit.name)", style: .menacing, large: true)
-        Haptics.tap()
-
-        guard withAssist, phase == .fighting, bossHP > 0 else { return }
-        // Tag Assist: the incoming unit strikes immediately and applies its trait status.
-        let unit = activeUnit
-        var dmg = CombatRules.tagAssistDamage * damageMult
-        if timeStopState.bossFrozen { dmg *= CombatRules.timeStopDamageMultiplier }
-        let leftHand = punchCount % 2 == 0
-        punchCount += 1
-        field.player.triggerPunch(left: leftHand)
-        field.spawnSpark(at: field.fistImpactPoint(left: leftHand), color: unit.auraColor, bossHit: true)
-        field.spawnDecal(text: unit.skillCry, at: field.bossHeadPosition() + SCNVector3(0, 0.35, 0.25), color: unit.auraColor, width: 1.7)
-        if bossState != .staggered { field.boss.flinch() }
-        registerComboHit()
-        addSP(6 * spGainMult)
-        if let status = unit.trait.status {
-            applyStatus(status, duration: CombatRules.tagStatusDuration)
-        }
-        if unit.trait == .restore {
-            healActive(0.08)
-        }
-        damageBoss(dmg, silent: true)
-    }
-
-    // MARK: - End states
-
-    private func finishTimeStopFreeze() {
-        let burst = queuedDamage
-        queuedDamage = 0
-        pushCallout(text: "TIME RESUMES!", style: .timeStop, large: false)
-        Haptics.stopRumble()
-        guard burst > 0, phase == .fighting else { return }
-        impactFlash = 1.0
-        field.shake(0.5)
-        hitStopLeft = 0.08
-        field.shatterBreakable()
-        let mid = (playerPos + bossPos) * 0.5
-        field.spawnDecal(text: "オラオラオラ!", at: SCNVector3(mid.x, 2.3, mid.z + 0.4), color: activeUnit.auraColor, width: 2.8, hold: 0.5)
-        pushCallout(text: "QUEUED ×\(Int(burst.rounded()))", style: .ora, large: true)
-        Haptics.clash()
-        Haptics.finisher()
-        damageBoss(burst)
-    }
-
-    private func triggerVictory() {
-        guard phase == .fighting else { return }
-        phase = .victory
-        clash.finish()
-        cancelOngoingActions()
-        bossHP = 0
-        bossStatuses = []
-        queuedDamage = 0
-        oraHeld = false
-        bossState = .dead
-        bossStateTime = 0
-        bossTelegraphRemaining = 0
-        bossTelegraphTotal = 0
-        bossTelegraphLabel = ""
-        field.boss.collapse()
-        field.setDrama(0)
-        field.setCameraMode(.victory)
-        field.setTimeStop(false)
-        Haptics.stopRumble()
-        impactFlash = 1.0
-        field.shake(0.5)
-        hitStopLeft = 0.1
-        field.shatterBreakable()
-        let gold = UIColor(red: 1.0, green: 0.85, blue: 0.3, alpha: 1)
-        field.spawnDecal(text: "FINISH", at: SCNVector3(0, 2.5, 0.2), color: gold, width: 2.6, hold: 0.8)
-        pushCallout(text: activeUnit.oraCry, style: .ora, large: true)
-        say(stage.outroSpeaker, stage.outroLine, duration: 3.0)
-        applyVictoryRewards()
-        Haptics.success()
-    }
-
-    private func applyVictoryRewards() {
-        var lines: [String] = []
-        let points = stage.rewardPoints
-        let xpGain = stage.rewardXP
-        profile.diskPoints += points
-        profile.xp += xpGain
-        var levelsGained = 0
-        while profile.xp >= CombatRules.xpPerLevel {
-            profile.xp -= CombatRules.xpPerLevel
-            profile.level += 1
-            levelsGained += 1
-        }
-        lines.append("+\(xpGain) XP")
-        if levelsGained > 0 {
-            lines.append("LEVEL UP! LV.\(profile.level)")
-        }
-        lines.append("+\(points) STAND DISK POINTS")
-        if !profile.clearedStages.contains(stage.id) {
-            profile.clearedStages.append(stage.id)
-            lines.append("STAGE CLEARED: \(stage.partLabel) · \(stage.location.uppercased())")
-        }
-        if mode == .tower {
-            profile.towerFloor += 1
-            lines.append("TOWER FLOOR \(profile.towerFloor) UNLOCKED")
-        }
-        if mode == .dungeon {
-            profile.dungeonFloor += 1
-            lines.append("DUNGEON FLOOR \(profile.dungeonFloor) UNLOCKED")
-        }
-        rewardLines = lines
-        saveProfile()
-    }
-
-    private func triggerDefeat() {
-        guard phase == .fighting else { return }
-        phase = .defeat
-        clash.finish()
-        cancelOngoingActions()
-        oraHeld = false
-        queuedDamage = 0
-        setBossState(.recover)
-        field.setDrama(0)
-        field.setCameraMode(.normal)
-        field.setTimeStop(false)
-        Haptics.stopRumble()
-        field.shake(0.4)
-        rewardLines = ["The squad fell. Upgrade your Stand Disk and try again."]
-        Haptics.failure()
-    }
-
-    private func cancelOngoingActions() {
-        Haptics.stopRumble()
-        oraHeld = false
-        oraAccum = 0
-        parryWindowOpen = false
-        clash.finish()
-        ultimateLeft = 0
-        ultimateTickAccum = 0
-        ultimateTitle = ""
-        ultimateFreezesTime = false
-        synergyApplied = false
-        timeStopState = TimeStopState()
-        timeStopLeft = 0
-        timeStopCooldownLeft = 0
-        bannerTitle = nil
-        bannerSubtitle = nil
-    }
-
-    // MARK: - Helpers
-
-    private func showBanner(_ title: String, subtitle: String?, duration: Double) {
-        bannerTitle = title
-        bannerSubtitle = subtitle
-        bannerUntil = clock + duration
-    }
-
-    private func say(_ speaker: String, _ text: String, duration: Double = 3.2) {
-        dialogue = DialogueLine(speaker: speaker, text: text)
-        dialogueUntil = clock + duration
-    }
+    // MARK: - Movement & AI
 
     private func clampArena(_ p: SIMD3<Float>) -> SIMD3<Float> {
         SIMD3<Float>(
@@ -2067,14 +1401,473 @@ final class GameController: NSObject, ObservableObject {
         )
     }
 
+    private func pushBack(attackerIsPlayer: Bool, amount: Float) {
+        let sign: Float = opponentPos.x >= playerPos.x ? 1 : -1
+        if attackerIsPlayer {
+            opponentPos.x += sign * amount
+            playerPos.x -= sign * amount * 0.2
+        } else {
+            playerPos.x -= sign * amount
+            opponentPos.x += sign * amount * 0.2
+        }
+        playerPos = clampArena(playerPos)
+        opponentPos = clampArena(opponentPos)
+    }
+
+    private func resolvePositions() {
+        playerPos = clampArena(playerPos)
+        opponentPos = clampArena(opponentPos)
+        let dx = opponentPos.x - playerPos.x
+        let dist = abs(dx)
+        if dist < CombatRules.pushbox {
+            let push = (CombatRules.pushbox - dist) * 0.5
+            let dir: Float = dx >= 0 ? 1 : -1
+            playerPos.x -= dir * push
+            opponentPos.x += dir * push
+            playerPos = clampArena(playerPos)
+            opponentPos = clampArena(opponentPos)
+        }
+    }
+
+    private func updatePlayerMovement(dt: Double) {
+        let sign: Float = opponentPos.x >= playerPos.x ? 1 : -1
+
+        if playerDodgeTime > 0 {
+            playerPos.x += playerDodgeDir.x * CombatRules.dashSpeed * Float(dt)
+            playerPos.z += playerDodgeDir.y * CombatRules.dashSpeed * 0.55 * Float(dt)
+            playerPos = clampArena(playerPos)
+            if abs(playerDodgeDir.x) > 0.1 {
+                field.player.play(.dash, duration: Float(CombatRules.dodgeDuration))
+                field.player.setMoving(playerDodgeDir.x >= 0 ? 1 : -1)
+            } else {
+                field.player.play(.sidestep, duration: Float(CombatRules.dodgeDuration))
+                field.player.setMoving(0, lean: playerDodgeDir.y >= 0 ? 1 : -1)
+            }
+            return
+        }
+
+        playerGuarding = playerStagger <= 0 && playerDodgeTime <= 0 && playerMove == nil && moveVector.x * sign < -0.35
+        let free = playerMove == nil && playerHitstun <= 0 && playerStagger <= 0 && playerBlockstun <= 0
+        guard free else {
+            field.player.setMoving(0)
+            return
+        }
+
+        if playerGuarding {
+            field.player.setMoving(0)
+            if field.player.anim != .guard {
+                field.player.play(.guard)
+            }
+            return
+        }
+
+        let ix = moveVector.x
+        let iy = moveVector.y
+        if abs(ix) > 0.12 || abs(iy) > 0.12 {
+            let speed = playerDef.walkSpeed * (playerStandOn ? 1.0 : 1.22)
+            playerPos.x += ix * speed * Float(dt)
+            playerPos.z += iy * CombatRules.sidestepSpeed * Float(dt) * 0.9
+            playerPos = clampArena(playerPos)
+            if abs(ix) > 0.12 {
+                let moveSign: Float = ix * sign >= 0 ? 1 : -1
+                field.player.setMoving(moveSign, lean: 1)
+                if field.player.anim != .walk, field.player.anim != .dash {
+                    field.player.play(.walk)
+                }
+            } else {
+                field.player.setMoving(0, lean: iy >= 0 ? 1 : -1)
+                if field.player.anim != .sidestep, field.player.anim != .dash {
+                    field.player.play(.sidestep, duration: 0.3)
+                }
+            }
+        } else {
+            field.player.setMoving(0)
+            if field.player.anim == .walk || field.player.anim == .sidestep || field.player.anim == .guard {
+                field.player.play(.idle)
+            }
+        }
+    }
+
+    private var opponentCanAct: Bool {
+        opponentStagger <= 0 && opponentHitstun <= 0 && opponentBlockstun <= 0 && opponentMove == nil && opponentJumpTime <= 0
+    }
+
+    private func updateOpponent(dt: Double) {
+        let distX = abs(opponentPos.x - playerPos.x)
+        let sign: Float = playerPos.x >= opponentPos.x ? 1 : -1
+
+        if mode == .training {
+            if opponentStandOn != training.dummyStandOn {
+                opponentStandOn = training.dummyStandOn
+            }
+        }
+
+        // Training jump
+        if mode == .training && training.jump && !training.cpuAI {
+            if opponentJumpTime <= 0 && opponentCanAct {
+                jumpCooldown -= dt
+                if jumpCooldown <= 0 {
+                    opponentJumpTime = 0.72
+                    jumpCooldown = 1.3
+                    field.spawnDust(at: field.boss.root.position)
+                }
+            }
+            opponentJumpY = opponentJumpTime > 0 ? sin((1 - Float(opponentJumpTime / 0.72)) * .pi) * 0.85 : 0
+        } else {
+            if opponentJumpTime <= 0 {
+                opponentJumpY = 0
+            } else {
+                opponentJumpY = sin((1 - Float(opponentJumpTime / 0.72)) * .pi) * 0.85
+            }
+        }
+
+        let useAI = mode == .training ? training.cpuAI : true
+        guard useAI else {
+            field.boss.setMoving(0)
+            if mode == .training && training.attackBack {
+                aiAttackTimer -= dt
+                if aiAttackTimer <= 0 && opponentCanAct {
+                    if distX > 1.9 {
+                        opponentPos.x += sign * opponentDef.walkSpeed * 0.7 * Float(dt)
+                        opponentPos = clampArena(opponentPos)
+                        field.boss.setMoving(1)
+                        if field.boss.anim != .walk { field.boss.play(.walk) }
+                    } else {
+                        let kind: MoveKind = Int.random(in: 0..<3) == 0 ? .medium : .light
+                        startOpponentMove(kind: kind)
+                        aiAttackTimer = Double.random(in: 0.9...1.4)
+                    }
+                } else if distX <= 1.9 && field.boss.anim == .walk {
+                    field.boss.play(.idle)
+                }
+            }
+            return
+        }
+
+        aiTimer -= dt
+        aiAttackTimer -= dt
+
+        if playerMove != nil {
+            if !aiBlockDecided {
+                aiBlockDecided = true
+                aiBlocking = Double.random(in: 0..<1) < 0.35
+            }
+        } else {
+            aiBlockDecided = false
+            aiBlocking = false
+        }
+
+        if !opponentCanAct {
+            field.boss.setMoving(0)
+            return
+        }
+
+        if distX > 2.0 {
+            let speed = opponentDef.walkSpeed * 0.82
+            opponentPos.x += sign * speed * Float(dt)
+            opponentPos.z += sin(Float(clock) * 1.7) * 0.35 * Float(dt)
+            opponentPos = clampArena(opponentPos)
+            field.boss.setMoving(1)
+            if field.boss.anim != .walk {
+                field.boss.play(.walk)
+            }
+        } else {
+            field.boss.setMoving(0)
+            if field.boss.anim == .walk {
+                field.boss.play(.idle)
+            }
+        }
+
+        if aiAttackTimer <= 0 && distX <= 2.4 {
+            var choices: [MoveKind] = [.light, .light, .medium, .heavy, .barrage]
+            if opponentHeat >= CombatRules.hhaCost, mode != .training || training.infiniteHeat {
+                choices.append(.hha)
+            }
+            let kind = choices.randomElement() ?? .light
+            if kind == .hha {
+                opponentHeat = max(0, opponentHeat - CombatRules.hhaCost)
+            }
+            startOpponentMove(kind: kind)
+            aiAttackTimer = Double.random(in: 0.6...1.1)
+        }
+    }
+
+    // MARK: - KO, rounds, match end
+
+    private func startKO(loserIsPlayer: Bool) {
+        guard phase == .fighting else { return }
+        phase = .ko
+        koTimer = 0
+        koRoundResolved = false
+        retiredShown = false
+        timeUpFinish = false
+        koLoserIsPlayer = loserIsPlayer
+        playerMove = nil
+        opponentMove = nil
+        playerLightHeld = false
+        playerLightHoldTime = 0
+        hitStopLeft = 0
+        attackerSlowMoLeft = 0
+        slowMoActive = true
+        impactFlash = 1.0
+        field.shake(0.6)
+        field.setDrama(0)
+        field.setFocus(player: !loserIsPlayer)
+        field.setCameraMode(.ko)
+        titleCard = nil
+        pushCallout(text: "K.O.", style: .retired, large: true)
+        let loserRig = loserIsPlayer ? field.player : field.boss
+        let winnerRig = loserIsPlayer ? field.boss : field.player
+        loserRig.play(.ko, duration: 0.9)
+        winnerRig.play(.victory)
+        field.spawnDecal(text: "K.O.", at: field.bossHeadPosition() + SCNVector3(0, 0.4, 0.2), color: UIColor(red: 1.0, green: 0.85, blue: 0.3, alpha: 1), width: 2.6, hold: 0.6)
+        Haptics.finisher()
+        Haptics.stopRumble()
+    }
+
+    private func startTimeout() {
+        guard phase == .fighting else { return }
+        let playerWins = playerHP >= opponentHP
+        phase = .ko
+        koTimer = 0
+        koRoundResolved = false
+        retiredShown = false
+        timeUpFinish = true
+        koLoserIsPlayer = !playerWins
+        playerMove = nil
+        opponentMove = nil
+        playerLightHeld = false
+        hitStopLeft = 0
+        attackerSlowMoLeft = 0
+        slowMoActive = true
+        field.setDrama(0)
+        field.setFocus(player: playerWins)
+        field.setCameraMode(.ko)
+        titleCard = nil
+        pushCallout(text: "TIME UP", style: .roundStart, large: true)
+        if playerWins {
+            field.boss.play(.ko, duration: 0.9)
+            field.player.play(.victory)
+        } else {
+            field.player.play(.ko, duration: 0.9)
+            field.boss.play(.victory)
+        }
+    }
+
+    private func resolveRound(winnerIsPlayer: Bool) {
+        slowMoActive = false
+        slowMoLeftReset()
+        if mode == .training { return }
+        if winnerIsPlayer {
+            playerRoundWins += 1
+        } else {
+            opponentRoundWins += 1
+        }
+        if playerRoundWins >= CombatRules.roundsToWin || opponentRoundWins >= CombatRules.roundsToWin {
+            endMatch(playerWon: playerRoundWins >= CombatRules.roundsToWin)
+        } else {
+            roundNumber += 1
+            startRound(isTraining: false)
+        }
+    }
+
+    private func slowMoLeftReset() {
+        attackerSlowMoLeft = 0
+    }
+
+    private func endMatch(playerWon: Bool) {
+        phase = playerWon ? .victory : .defeat
+        matchWinner = playerWon ? playerDef.displayName : opponentDef.displayName
+        playerMove = nil
+        opponentMove = nil
+        playerLightHeld = false
+        titleCard = nil
+        bannerTitle = nil
+        bannerSubtitle = nil
+        slowMoActive = false
+        field.setDrama(0)
+        field.setFocus(player: playerWon)
+        field.setCameraMode(.victory)
+        Haptics.stopRumble()
+
+        if playerWon {
+            var lines: [String] = []
+            let points = stage.rewardPoints
+            let xpGain = stage.rewardXP
+            profile.diskPoints += points
+            profile.xp += xpGain
+            var levels = 0
+            while profile.xp >= CombatRules.xpPerLevel {
+                profile.xp -= CombatRules.xpPerLevel
+                profile.level += 1
+                levels += 1
+            }
+            if xpGain > 0 { lines.append("+\(xpGain) XP") }
+            if levels > 0 { lines.append("LEVEL UP! LV.\(profile.level)") }
+            if points > 0 { lines.append("+\(points) STAND DISK POINTS") }
+            if mode != .training && !profile.clearedStages.contains(stage.id) {
+                profile.clearedStages.append(stage.id)
+                lines.append("STAGE CLEARED: \(stage.partLabel) · \(stage.chapter)")
+            }
+            if mode == .tower {
+                profile.towerFloor += 1
+                lines.append("TOWER FLOOR \(profile.towerFloor) UNLOCKED")
+            }
+            if mode == .dungeon {
+                profile.dungeonFloor += 1
+                lines.append("DUNGEON FLOOR \(profile.dungeonFloor) UNLOCKED")
+            }
+            rewardLines = lines
+            saveProfile()
+            Haptics.success()
+        } else {
+            rewardLines = ["\(opponentDef.displayName) wins the match. Try again."]
+            Haptics.failure()
+        }
+    }
+
+    // MARK: - Training controls
+
+    func trainingToggle(_ key: String) {
+        switch key {
+        case "stand":
+            training.dummyStandOn.toggle()
+        case "guardAll":
+            training.guardAll.toggle()
+        case "guardAfterFirst":
+            training.guardAfterFirst.toggle()
+            opponentBlockedOnce = false
+        case "jump":
+            training.jump.toggle()
+            if !training.jump {
+                opponentJumpTime = 0
+                opponentJumpY = 0
+            }
+        case "attackBack":
+            training.attackBack.toggle()
+            aiAttackTimer = 0.6
+        case "cpu":
+            training.cpuAI.toggle()
+            aiAttackTimer = 0.7
+        case "infiniteHP":
+            training.infiniteHP.toggle()
+            if training.infiniteHP {
+                playerHP = playerMaxHP
+                opponentHP = opponentMaxHP
+            }
+        case "infiniteHeat":
+            training.infiniteHeat.toggle()
+            if training.infiniteHeat {
+                playerHeat = CombatRules.maxHeat
+                opponentHeat = CombatRules.maxHeat
+            }
+        default:
+            break
+        }
+        Haptics.tap()
+    }
+
+    func resetPositions() {
+        guard mode == .training else { return }
+        playerPos = CombatRules.startPlayer
+        opponentPos = CombatRules.startOpponent
+        playerMove = nil
+        opponentMove = nil
+        playerHitstun = 0
+        playerBlockstun = 0
+        playerStagger = 0
+        opponentHitstun = 0
+        opponentBlockstun = 0
+        opponentStagger = 0
+        playerDodgeTime = 0
+        playerDodgeInvuln = 0
+        opponentJumpTime = 0
+        opponentJumpY = 0
+        playerHP = playerMaxHP
+        opponentHP = opponentMaxHP
+        playerGuard = CombatRules.maxGuard
+        opponentGuard = CombatRules.maxGuard
+        comboCount = 0
+        comboDamage = 0
+        comboTimer = 0
+        opponentCombo = 0
+        opponentBlockedOnce = false
+        frameAdvantage = nil
+        currentHitDamage = 0
+        attackTimerReset()
+        field.player.play(.idle)
+        field.boss.play(.idle)
+        field.setCameraMode(.normal)
+        field.setDrama(0)
+        field.setFocus(player: true)
+        field.resetActors(playerPos: playerPos, bossPos: opponentPos)
+        Haptics.tap()
+    }
+
+    private func updateTrainingReadout() {
+        let label: String
+        if opponentStagger > 0 {
+            label = "STAGGER \(Int(ceil(opponentStagger * 60)))F"
+        } else if opponentHitstun > 0 {
+            label = "HITSTUN \(Int(ceil(opponentHitstun * 60)))F"
+        } else if opponentBlockstun > 0 {
+            label = "BLOCKSTUN \(Int(ceil(opponentBlockstun * 60)))F"
+        } else {
+            label = "NEUTRAL"
+        }
+        if hitstunLabel != label {
+            hitstunLabel = label
+        }
+    }
+
+    // MARK: - Input history
+
+    private func logInput(_ button: String) {
+        let text = "\(directionLabel()) + \(button)"
+        inputHistory.append(InputLogEntry(text: text, isButton: true))
+        if inputHistory.count > 8 {
+            inputHistory.removeFirst(inputHistory.count - 8)
+        }
+    }
+
+    private func directionLabel() -> String {
+        var parts: [String] = []
+        if moveVector.x < -0.35 { parts.append("←") } else if moveVector.x > 0.35 { parts.append("→") }
+        if moveVector.y < -0.35 { parts.append("↑") } else if moveVector.y > 0.35 { parts.append("↓") }
+        return parts.isEmpty ? "N" : parts.joined(separator: "")
+    }
+
+    private func logDirectionIfNeeded(_ v: SIMD2<Float>) {
+        var parts: [String] = []
+        if v.x < -0.35 { parts.append("←") } else if v.x > 0.35 { parts.append("→") }
+        if v.y < -0.35 { parts.append("↑") } else if v.y > 0.35 { parts.append("↓") }
+        let label = parts.isEmpty ? "N" : parts.joined(separator: "")
+        guard label != lastDirectionLog else { return }
+        lastDirectionLog = label
+        guard screen == .battle, phase == .fighting else { return }
+        inputHistory.append(InputLogEntry(text: label, isButton: false))
+        if inputHistory.count > 8 {
+            inputHistory.removeFirst(inputHistory.count - 8)
+        }
+    }
+
+    // MARK: - Presentation helpers
+
+    private func showBanner(_ title: String, subtitle: String?, big: Bool, duration: Double) {
+        bannerTitle = title
+        bannerSubtitle = subtitle
+        bannerBig = big
+        bannerUntil = clock + duration
+    }
+
     func pushCallout(text: String, style: CalloutStyle, large: Bool) {
         let callout = SFXCallout(text: text, style: style, isLarge: large, seed: Int.random(in: 0..<9973))
         callouts.append(callout)
-        if callouts.count > 7 {
-            callouts.removeFirst(callouts.count - 7)
+        if callouts.count > 6 {
+            callouts.removeFirst(callouts.count - 6)
         }
         let id = callout.id
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             self?.callouts.removeAll { $0.id == id }
         }
     }

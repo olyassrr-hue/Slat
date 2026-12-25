@@ -66,9 +66,9 @@ struct MenuScaffold<Content: View>: View {
                     VStack(spacing: 12) {
                         content()
                     }
-                    .frame(maxWidth: 720)
+                    .frame(maxWidth: 760)
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 28)
+                    .padding(.bottom, 24)
                     .frame(maxWidth: .infinity)
                 }
             }
@@ -76,7 +76,7 @@ struct MenuScaffold<Content: View>: View {
     }
 }
 
-// MARK: - Shared menu button
+// MARK: - Shared menu buttons
 
 struct MenuPrimaryButton: View {
     let title: String
@@ -111,16 +111,16 @@ struct MenuPrimaryButton: View {
             }
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity)
-            .frame(height: subtitle == nil ? 46 : 58)
+            .frame(height: subtitle == nil ? 44 : 56)
             .background(
-                RoundedRectangle(cornerRadius: 14)
+                RoundedRectangle(cornerRadius: 12)
                     .fill(LinearGradient(
                         colors: [Color(red: 1.0, green: 0.9, blue: 0.42), Color(red: 1.0, green: 0.52, blue: 0.16)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ))
             )
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.45), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.45), lineWidth: 1))
             .shadow(color: Color.orange.opacity(0.35), radius: 10, y: 4)
         }
         .buttonStyle(.plain)
@@ -146,9 +146,9 @@ struct MenuSecondaryButton: View {
                     .minimumScaleFactor(0.6)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 62)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.1)))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.22), lineWidth: 1))
+            .frame(height: 60)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.1)))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.22), lineWidth: 1))
         }
         .buttonStyle(.plain)
     }
@@ -180,7 +180,7 @@ struct MainMenuView: View {
                 VStack(spacing: 12) {
                     VStack(spacing: -8) {
                         Text("JOJO")
-                            .font(.system(size: 66, weight: .black, design: .rounded))
+                            .font(.system(size: 62, weight: .black, design: .rounded))
                             .italic()
                             .foregroundStyle(LinearGradient(
                                 colors: [Color(red: 1.0, green: 0.95, blue: 0.45), Color(red: 1.0, green: 0.55, blue: 0.15)],
@@ -189,7 +189,7 @@ struct MainMenuView: View {
                             ))
                             .shadow(color: .black, radius: 0, x: 4, y: 4)
                         Text("BIZARRE DESTINY")
-                            .font(.system(size: 29, weight: .black, design: .rounded))
+                            .font(.system(size: 27, weight: .black, design: .rounded))
                             .italic()
                             .tracking(1.5)
                             .foregroundStyle(LinearGradient(
@@ -199,9 +199,9 @@ struct MainMenuView: View {
                             ))
                             .shadow(color: .black, radius: 0, x: 3, y: 3)
                     }
-                    .padding(.top, 26)
+                    .padding(.top, 18)
 
-                    Text("3D STAND ACTION RPG · LANDSCAPE · PARTS 1-6")
+                    Text("ARCADE FIGHTER · ALL-STAR BATTLE STYLE · LANDSCAPE")
                         .font(.system(size: 9, weight: .black, design: .rounded))
                         .tracking(1.8)
                         .foregroundStyle(.white.opacity(0.75))
@@ -215,7 +215,7 @@ struct MainMenuView: View {
                                 .font(.system(size: 11, weight: .black, design: .rounded))
                                 .foregroundStyle(Color(red: 1.0, green: 0.88, blue: 0.45))
                         }
-                        .frame(width: 44, height: 44)
+                        .frame(width: 42, height: 42)
                         .overlay(alignment: .bottom) {
                             Text("\(controller.profile.level)")
                                 .font(.system(size: 9, weight: .black, design: .monospaced))
@@ -236,7 +236,7 @@ struct MainMenuView: View {
                                     .font(.system(size: 9, weight: .black, design: .monospaced))
                                     .foregroundStyle(Color(red: 0.75, green: 0.65, blue: 1.0))
                             }
-                            StatBar(
+                            FightingBar(
                                 fraction: controller.profile.xpFraction,
                                 colors: [Color(red: 0.4, green: 0.9, blue: 1.0), Color(red: 0.6, green: 0.45, blue: 1.0)],
                                 height: 6
@@ -246,32 +246,36 @@ struct MainMenuView: View {
                                 .foregroundStyle(.white.opacity(0.65))
                         }
                     }
-                    .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.5)))
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.14), lineWidth: 1))
+                    .padding(11)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.5)))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.14), lineWidth: 1))
 
-                    // Active team mini strip
+                    // Active fighter strip
                     HStack(spacing: 6) {
-                        Text("TEAM")
+                        Text("FIGHTER")
                             .font(.system(size: 9, weight: .black, design: .rounded))
                             .tracking(1.2)
                             .foregroundStyle(.white.opacity(0.6))
-                        ForEach(Array(controller.teamUnits.enumerated()), id: \.offset) { _, unit in
-                            Text(unit.name)
-                                .font(.system(size: 9, weight: .black, design: .rounded))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Capsule().fill(Color(uiColor: unit.auraColor).opacity(0.35)))
-                                .overlay(Capsule().stroke(Color(uiColor: unit.auraColor), lineWidth: 1))
-                        }
+                        let idx = min(max(controller.profile.team.first ?? 0, 0), FighterCatalog.playable.count - 1)
+                        let active = FighterCatalog.playable[idx]
+                        Text(active.displayName)
+                            .font(.system(size: 9, weight: .black, design: .rounded))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(Color(uiColor: active.auraColor).opacity(0.35)))
+                            .overlay(Capsule().stroke(Color(uiColor: active.auraColor), lineWidth: 1))
+                        Text("· \(active.standName)")
+                            .font(.system(size: 9, weight: .heavy, design: .rounded))
+                            .foregroundStyle(Color(uiColor: active.auraColor))
+                            .lineLimit(1)
                         Spacer(minLength: 0)
                     }
 
-                    VStack(spacing: 10) {
+                    VStack(spacing: 9) {
                         MenuPrimaryButton(
                             title: "STORY CAMPAIGN",
-                            subtitle: "PARTS 1-6 · 6 STAGES · BOSS RUSH",
+                            subtitle: "PARTS 1-6 · ARCADE LADDER · BEST OF 3",
                             systemImage: "book.closed.fill"
                         ) {
                             controller.goTo(.story)
@@ -283,8 +287,15 @@ struct MainMenuView: View {
                         ) {
                             controller.goTo(.modes)
                         }
+                        MenuPrimaryButton(
+                            title: "TRAINING MODE",
+                            subtitle: "PICK FIGHTER + DUMMY · FRAME DATA · INPUT HISTORY",
+                            systemImage: "figure.martial.arts"
+                        ) {
+                            controller.goTo(.training)
+                        }
                         HStack(spacing: 10) {
-                            MenuSecondaryButton(title: "TEAM", systemImage: "person.3.fill") {
+                            MenuSecondaryButton(title: "FIGHTER", systemImage: "person.fill") {
                                 controller.goTo(.team)
                             }
                             MenuSecondaryButton(title: "STAND DISK", systemImage: "opticaldisc.fill") {
@@ -295,10 +306,10 @@ struct MainMenuView: View {
                             }
                         }
                     }
-                    .padding(.top, 4)
+                    .padding(.top, 2)
 
                     VStack(spacing: 2) {
-                        Text("NATIVE SCENEKIT + METAL · 60/120 FPS · HAPTICS · GAMEPAD")
+                        Text("NATIVE SCENEKIT + METAL · REAL GLB MODELS · HAPTICS · GAMEPAD")
                             .font(.system(size: 8, weight: .black, design: .rounded))
                             .tracking(1.2)
                             .foregroundStyle(.white.opacity(0.5))
@@ -306,12 +317,187 @@ struct MainMenuView: View {
                             .font(.system(size: 7, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white.opacity(0.4))
                     }
-                    .padding(.top, 8)
-                    .padding(.bottom, 18)
+                    .padding(.top, 6)
+                    .padding(.bottom, 14)
                 }
                 .padding(.horizontal, 18)
             }
         }
+    }
+}
+
+// MARK: - Training setup
+
+struct TrainingSetupView: View {
+    @ObservedObject var controller: GameController
+
+    private var dummyIDs: [String] {
+        ["dio", "dio_over_heaven", "mirror"]
+    }
+
+    private var dummyTitle: (String) -> String {
+        { id in
+            if id == "mirror" { return "MIRROR MATCH" }
+            return FighterCatalog.fighter(id: id)?.displayName ?? id
+        }
+    }
+
+    var body: some View {
+        MenuScaffold(title: "TRAINING MODE", subtitle: "PICK YOUR FIGHTER AND THE DUMMY", controller: controller) {
+            Text("YOUR FIGHTER")
+                .font(.system(size: 10, weight: .black, design: .rounded))
+                .tracking(1.4)
+                .foregroundStyle(Color(red: 1.0, green: 0.85, blue: 0.4))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 8) {
+                ForEach(FighterCatalog.playable) { def in
+                    fighterCard(def: def, selected: controller.selectedPlayerID == def.id) {
+                        controller.selectTrainingPlayer(def.id)
+                    }
+                }
+            }
+
+            Text("DUMMY / OPPONENT")
+                .font(.system(size: 10, weight: .black, design: .rounded))
+                .tracking(1.4)
+                .foregroundStyle(Color(red: 1.0, green: 0.85, blue: 0.4))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 2)
+            HStack(spacing: 8) {
+                ForEach(dummyIDs, id: \.self) { id in
+                    let selectedDef: FighterDef? = id == "mirror" ? FighterCatalog.fighter(id: controller.selectedPlayerID) : FighterCatalog.fighter(id: id)
+                    dummyCard(id: id, def: selectedDef, selected: controller.selectedDummyID == id) {
+                        controller.selectTrainingDummy(id)
+                    }
+                }
+            }
+
+            let pDef = FighterCatalog.fighter(id: controller.selectedPlayerID) ?? FighterCatalog.jotaro
+            let dDef: FighterDef? = controller.selectedDummyID == "mirror" ? pDef : FighterCatalog.fighter(id: controller.selectedDummyID)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text("\(pDef.displayName)  vs  \(dDef?.displayName ?? "DUMMY")")
+                        .font(.system(size: 12, weight: .black, design: .rounded))
+                        .italic()
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    Spacer(minLength: 0)
+                }
+                Text("Models: \(pDef.rigKey) + \(pDef.standKey ?? "procedural Stand")  vs  \(dDef?.rigKey ?? "boss") + \(dDef?.standKey ?? "procedural Stand")")
+                    .font(.system(size: 8, weight: .black, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                Text("In training: combo counter, hit damage, frame advantage, input history, dummy toggles and infinite resources.")
+                    .font(.system(size: 9, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.75))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.5)))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.14), lineWidth: 1))
+
+            Button {
+                controller.startTrainingFromSelection()
+            } label: {
+                Text("START TRAINING")
+                    .font(.system(size: 16, weight: .black, design: .rounded))
+                    .italic()
+                    .tracking(2)
+                    .foregroundStyle(.black)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12).fill(LinearGradient(
+                            colors: [Color(red: 1.0, green: 0.9, blue: 0.4), Color(red: 1.0, green: 0.5, blue: 0.15)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ))
+                    )
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.45), lineWidth: 1))
+                    .shadow(color: Color.orange.opacity(0.4), radius: 10, y: 4)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func fighterCard(def: FighterDef, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(LinearGradient(
+                            colors: [Color(uiColor: def.bodyColor), Color(uiColor: def.coatColor)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ))
+                    Circle()
+                        .fill(Color(uiColor: def.auraColor).opacity(0.8))
+                        .frame(width: 30, height: 30)
+                        .blur(radius: 6)
+                    Image(systemName: "figure.stand")
+                        .font(.system(size: 22, weight: .black))
+                        .foregroundStyle(.white.opacity(0.92))
+                }
+                .frame(height: 58)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? Color(red: 1.0, green: 0.9, blue: 0.45) : Color.white.opacity(0.15), lineWidth: selected ? 2.2 : 1))
+
+                Text(def.displayName)
+                    .font(.system(size: 9, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                Text(def.standName)
+                    .font(.system(size: 7.5, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Color(uiColor: def.auraColor))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(selected ? 0.68 : 0.45)))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? Color(red: 1.0, green: 0.9, blue: 0.45) : Color.white.opacity(0.12), lineWidth: selected ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func dummyCard(id: String, def: FighterDef?, selected: Bool, action: @escaping () -> Void) -> some View {
+        let tint = def.map { Color(uiColor: $0.auraColor) } ?? Color(red: 0.8, green: 0.8, blue: 0.9)
+        return Button(action: action) {
+            VStack(spacing: 4) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(LinearGradient(
+                            colors: [Color.black.opacity(0.6), tint.opacity(0.35)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ))
+                    Image(systemName: id == "mirror" ? "arrow.triangle.2.circlepath" : "figure.stand")
+                        .font(.system(size: 20, weight: .black))
+                        .foregroundStyle(tint)
+                }
+                .frame(height: 58)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? Color(red: 1.0, green: 0.9, blue: 0.45) : Color.white.opacity(0.15), lineWidth: selected ? 2.2 : 1))
+
+                Text(dummyTitle(id))
+                    .font(.system(size: 9, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                Text(id == "mirror" ? "SAME AS YOU" : (def?.standName ?? ""))
+                    .font(.system(size: 7.5, weight: .heavy, design: .rounded))
+                    .foregroundStyle(tint)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(selected ? 0.68 : 0.45)))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? Color(red: 1.0, green: 0.9, blue: 0.45) : Color.white.opacity(0.12), lineWidth: selected ? 2 : 1))
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -321,10 +507,10 @@ struct StorySelectView: View {
     @ObservedObject var controller: GameController
 
     var body: some View {
-        MenuScaffold(title: "STORY CAMPAIGN", subtitle: "PARTS 1-6 · EPISODIC BOSS BATTLES", controller: controller) {
+        MenuScaffold(title: "STORY CAMPAIGN", subtitle: "PARTS 1-6 · ARCADE LADDER · BEST OF 3", controller: controller) {
             ForEach(StageCatalog.storyStages) { stage in
                 let cleared = controller.profile.clearedSet.contains(stage.id)
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 7) {
                     HStack(spacing: 6) {
                         Text(stage.partLabel)
                             .font(.system(size: 10, weight: .black, design: .rounded))
@@ -354,7 +540,7 @@ struct StorySelectView: View {
                             .font(.system(size: 10, weight: .black, design: .rounded))
                             .foregroundStyle(Color(red: 1.0, green: 0.6, blue: 0.5))
                         Spacer(minLength: 0)
-                        Text("HP \(Int(stage.bossHP))")
+                        Text("BEST OF 3")
                             .font(.system(size: 9, weight: .bold, design: .monospaced))
                             .foregroundStyle(.white.opacity(0.7))
                     }
@@ -362,11 +548,6 @@ struct StorySelectView: View {
                         .font(.system(size: 9, weight: .heavy, design: .rounded))
                         .tracking(0.6)
                         .foregroundStyle(Color(red: 1.0, green: 0.85, blue: 0.4))
-                    Text("\u{201C}\(stage.introLine)\u{201D} — \(stage.introSpeaker)")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .italic()
-                        .foregroundStyle(.white.opacity(0.75))
-                        .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {
                         Label("+\(stage.rewardXP) XP", systemImage: "sparkles")
                             .font(.system(size: 9, weight: .black, design: .monospaced))
@@ -415,9 +596,9 @@ struct ModesView: View {
     }
 
     var body: some View {
-        MenuScaffold(title: "GAME MODES", subtitle: "BEYOND THE STORY", controller: controller) {
+        MenuScaffold(title: "GAME MODES", subtitle: "BEYOND THE STORY · ALL BEST OF 3", controller: controller) {
             ForEach(modes) { mode in
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         ZStack {
                             Circle().fill(Color.black.opacity(0.6))
@@ -470,11 +651,19 @@ struct ModesView: View {
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.15), lineWidth: 1))
             }
 
+            MenuPrimaryButton(
+                title: "TRAINING MODE",
+                subtitle: "PRACTICE COMBOS WITH FRAME DATA AND DUMMY TOGGLES",
+                systemImage: "figure.martial.arts"
+            ) {
+                controller.goTo(.training)
+            }
+
             Text("Duels of Fate is an offline arena duel against an AI rival master. Ping is a display estimate.")
                 .font(.system(size: 9, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white.opacity(0.55))
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 4)
+                .padding(.top, 2)
         }
     }
 
@@ -488,17 +677,19 @@ struct ModesView: View {
     }
 }
 
-// MARK: - Team select
+// MARK: - Fighter select
 
 struct TeamSelectView: View {
     @ObservedObject var controller: GameController
-    @State private var selection: [Int] = []
+
+    private var activeIndex: Int {
+        min(max(controller.profile.team.first ?? 0, 0), FighterCatalog.playable.count - 1)
+    }
 
     var body: some View {
-        MenuScaffold(title: "TEAM SELECT", subtitle: "PICK 3 STAND MASTERS · ORDER = SWAP ORDER", controller: controller) {
-            ForEach(controller.roster) { unit in
-                let order = selection.firstIndex(of: unit.id)
-                let isSelected = order != nil
+        MenuScaffold(title: "FIGHTER SELECT", subtitle: "PICK YOUR ACTIVE FIGHTER FOR STORY AND MODES", controller: controller) {
+            ForEach(Array(FighterCatalog.playable.enumerated()), id: \.offset) { index, unit in
+                let selected = index == activeIndex
                 HStack(alignment: .top, spacing: 10) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 10)
@@ -507,7 +698,7 @@ struct TeamSelectView: View {
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             ))
-                        RoundedRectangle(cornerRadius: 10).stroke(Color(uiColor: unit.auraColor), lineWidth: isSelected ? 2.5 : 1)
+                        RoundedRectangle(cornerRadius: 10).stroke(Color(uiColor: unit.auraColor), lineWidth: selected ? 2.5 : 1)
                         Circle()
                             .fill(Color(uiColor: unit.auraColor).opacity(0.85))
                             .frame(width: 30, height: 30)
@@ -515,105 +706,65 @@ struct TeamSelectView: View {
                         Image(systemName: "figure.stand")
                             .font(.system(size: 22, weight: .black))
                             .foregroundStyle(.white.opacity(0.92))
-                        if let order = order {
-                            Text("\(order + 1)")
-                                .font(.system(size: 12, weight: .black, design: .rounded))
-                                .foregroundStyle(.black)
-                                .frame(width: 22, height: 22)
-                                .background(Circle().fill(Color(red: 1.0, green: 0.88, blue: 0.4)))
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                                .padding(4)
-                        }
                     }
                     .frame(width: 62, height: 74)
 
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 5) {
-                            Text(unit.name)
+                            Text(unit.displayName)
                                 .font(.system(size: 14, weight: .black, design: .rounded))
                                 .foregroundStyle(.white)
-                            Text("LV.\(controller.profile.level)")
-                                .font(.system(size: 8, weight: .black, design: .rounded))
-                                .foregroundStyle(Color(red: 1.0, green: 0.85, blue: 0.4))
+                            if selected {
+                                Text("ACTIVE")
+                                    .font(.system(size: 8, weight: .black, design: .rounded))
+                                    .foregroundStyle(.black)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(Color(red: 1.0, green: 0.88, blue: 0.4)))
+                            }
                         }
                         Text(unit.standName)
                             .font(.system(size: 10, weight: .heavy, design: .rounded))
                             .foregroundStyle(Color(uiColor: unit.auraColor))
-                        Text("\(unit.trait.title) — \(unit.trait.summary)")
-                            .font(.system(size: 9, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.75))
-                            .fixedSize(horizontal: false, vertical: true)
-                        HStack(spacing: 8) {
-                            statPill("HP", Int(unit.maxHP))
-                            statPill("ORA", Int(unit.oraDamage * 10))
-                            statPill("SPD", Int(unit.moveSpeed * 10))
-                            statPill("RUSH", Int(unit.skillDamage))
-                        }
-                        .padding(.top, 2)
-                        Text("SKILL: \(unit.skillName) · ULT: \(unit.ultimateName)\(unit.freezesTime ? " · FREEZES TIME" : "")")
-                            .font(.system(size: 8, weight: .black, design: .rounded))
+                        Text("HHA: \(unit.hhaName) · GHA: \(unit.ghaName)")
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
                             .foregroundStyle(Color(red: 1.0, green: 0.85, blue: 0.4))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Cry: \(unit.oraCry) · Walk speed \(String(format: "%.1f", unit.walkSpeed)) · Power \(String(format: "%.2f", unit.power))")
+                            .font(.system(size: 8, weight: .black, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.7))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
+                    Button {
+                        controller.setActiveFighter(index)
+                        controller.goTo(.menu)
+                    } label: {
+                        Text(selected ? "USE" : "SELECT")
+                            .font(.system(size: 11, weight: .black, design: .rounded))
+                            .tracking(1.2)
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(
+                                Capsule().fill(LinearGradient(
+                                    colors: [Color(red: 1.0, green: 0.88, blue: 0.38), Color(red: 1.0, green: 0.5, blue: 0.15)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ))
+                            )
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(10)
-                .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(isSelected ? 0.66 : 0.45)))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(isSelected ? Color(red: 1.0, green: 0.85, blue: 0.4) : Color.white.opacity(0.12), lineWidth: isSelected ? 2 : 1))
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    toggle(unit.id)
-                }
+                .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(selected ? 0.66 : 0.45)))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected ? Color(red: 1.0, green: 0.85, blue: 0.4) : Color.white.opacity(0.12), lineWidth: selected ? 2 : 1))
             }
-
-            Button {
-                controller.setTeam(selection)
-                controller.goTo(.menu)
-            } label: {
-                Text("SAVE TEAM")
-                    .font(.system(size: 15, weight: .black, design: .rounded))
-                    .tracking(2)
-                    .foregroundStyle(.black)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 46)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14).fill(LinearGradient(
-                            colors: [Color(red: 1.0, green: 0.88, blue: 0.38), Color(red: 1.0, green: 0.5, blue: 0.15)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ))
-                    )
-            }
-            .buttonStyle(.plain)
-            .disabled(selection.count != CombatRules.maxTeamSize)
-            .opacity(selection.count == CombatRules.maxTeamSize ? 1 : 0.45)
-        }
-        .onAppear {
-            selection = controller.teamIndices
-        }
-    }
-
-    private func statPill(_ label: String, _ value: Int) -> some View {
-        Text("\(label) \(value)")
-            .font(.system(size: 8, weight: .black, design: .monospaced))
-            .foregroundStyle(.white.opacity(0.9))
-            .padding(.horizontal, 5)
-            .padding(.vertical, 2)
-            .background(Capsule().fill(Color.white.opacity(0.1)))
-    }
-
-    private func toggle(_ id: Int) {
-        if let existing = selection.firstIndex(of: id) {
-            if selection.count > 1 {
-                selection.remove(at: existing)
-            }
-        } else if selection.count < CombatRules.maxTeamSize {
-            selection.append(id)
         }
     }
 }
 
-// MARK: - Stand Disk (skill tree)
+// MARK: - Stand Disk
 
 struct DiskView: View {
     @ObservedObject var controller: GameController
@@ -628,7 +779,7 @@ struct DiskView: View {
                     .font(.system(size: 13, weight: .black, design: .monospaced))
                     .foregroundStyle(.white)
                 Spacer(minLength: 0)
-                Text("WIN STAGES TO EARN MORE")
+                Text("WIN MATCHES TO EARN MORE")
                     .font(.system(size: 8, weight: .black, design: .rounded))
                     .tracking(1.0)
                     .foregroundStyle(.white.opacity(0.55))
@@ -775,7 +926,7 @@ struct SettingsView: View {
                         .font(.system(size: 8, weight: .black, design: .rounded))
                         .foregroundStyle(.white.opacity(0.5))
                 }
-                Text("Left stick: move · A: ORA (hold = barrage) · B: dodge · X: Stand toggle · Y: Stand Rush · LB: Time Stop · RT: Ultimate · Menu: pause")
+                Text("Left stick: move / sidestep · A: Light (hold = barrage) · B: Medium · X: Heavy · Y: Stand · LB: Dodge · RB: HHA · RT: GHA · LT: Flash Cancel · Menu: pause")
                     .font(.system(size: 9, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.7))
                     .fixedSize(horizontal: false, vertical: true)
@@ -789,12 +940,12 @@ struct SettingsView: View {
                     .font(.system(size: 11, weight: .black, design: .rounded))
                     .tracking(1.2)
                     .foregroundStyle(Color(red: 1.0, green: 0.85, blue: 0.4))
-                settingLine("STAR JOYSTICK", "Move. Auto lock-on faces the boss.")
-                settingLine("ORA", "Hold in Stand Mode = barrage. Tap in User Mode = Ripple strike.")
-                settingLine("STAND SWITCH", "Top-left switch or STAND button. During a boss wind-up it becomes PARRY.")
-                settingLine("CLASH", "PARRY in the last 0.42 s of a wind-up. Mash during a rush QTE.")
-                settingLine("RUSH / TIME / ULT", "Stand Rush (Stand on), Time Stop (60 SP), Ultimate (100 SP, fires Stand Synergy).")
-                settingLine("DODGE / SWAP", "Dodge has brief i-frames. Swap triggers a Tag Assist strike.")
+                settingLine("JOYSTICK", "Left/right walks. Up/down sidesteps in 3D depth. Hold back to guard.")
+                settingLine("L / M / H", "Light, Medium, Heavy. Chain L-L-L then H for EASY BEAT, then HHA. Hold L for Stand Barrage.")
+                settingLine("STAND", "Switches Stand ON (longer reach, stronger barrage) and USER mode (faster walk).")
+                settingLine("DODGE", "Brief invulnerability. Perfect timing gives STYLISH EVADE and slows the attacker.")
+                settingLine("HHA / GHA", "HHA costs 1 Heart Heat bar. GHA costs 2 bars. Both show a title card.")
+                settingLine("FLASH", "Spend 1 bar during recovery to cancel recovery frames.")
                 settingLine("PERFORMANCE", "Targets 60 FPS, 120 FPS on ProMotion displays.")
             }
             .padding(12)
@@ -809,7 +960,7 @@ struct SettingsView: View {
             Text(title)
                 .font(.system(size: 8, weight: .black, design: .rounded))
                 .foregroundStyle(Color(red: 1.0, green: 0.85, blue: 0.4))
-                .frame(width: 94, alignment: .leading)
+                .frame(width: 82, alignment: .leading)
             Text(text)
                 .font(.system(size: 9, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white.opacity(0.82))
