@@ -6,7 +6,7 @@ import CoreHaptics
 // MARK: - Haptic feedback
 
 /// Tactile feedback: light tap on jabs, heavy thud on parries / finishers and a sustained
-/// Core Haptics rumble during clashes and Time Stop.
+/// Core Haptics rumble during supers and K.O. slow motion.
 enum Haptics {
     static var enabled = true
 
@@ -58,7 +58,6 @@ enum Haptics {
         rigid.impactOccurred(intensity: 1.0)
     }
 
-    /// Heavy thud for finishers and telegraphed boss slams.
     static func finisher() {
         guard enabled else { return }
         heavy.impactOccurred(intensity: 1.0)
@@ -86,7 +85,6 @@ enum Haptics {
         _ = ensureEngine()
     }
 
-    /// Starts a sustained rumble (clash QTE, Time Stop, Over Heaven ultimates).
     static func startRumble(intensity: Float = 0.7, duration: Double = 2.5) {
         guard enabled, let engine = ensureEngine() else { return }
         stopRumble()
@@ -118,25 +116,27 @@ enum Haptics {
     }
 }
 
-// MARK: - Game controller (physical gamepad) support
+// MARK: - Gamepad support
 
 /// Snapshot of the physical gamepad. Polled once per frame from the game loop.
 struct GamepadSnapshot: Equatable {
     var moveX: Float = 0
     var moveY: Float = 0
-    var attackHeld: Bool = false
-    var dodgePressed: Bool = false
+    var lightPressed: Bool = false
+    var lightHeld: Bool = false
+    var mediumPressed: Bool = false
+    var heavyPressed: Bool = false
     var standPressed: Bool = false
-    var skillPressed: Bool = false
-    var timeStopPressed: Bool = false
-    var ultimatePressed: Bool = false
+    var dodgePressed: Bool = false
+    var hhaPressed: Bool = false
+    var ghaPressed: Bool = false
+    var flashPressed: Bool = false
     var pausePressed: Bool = false
 }
 
 final class GamepadManager {
     static let shared = GamepadManager()
 
-    /// Called when a controller connects or disconnects.
     var onConnectionChange: ((Bool) -> Void)?
 
     private(set) var isConnected = false
@@ -163,7 +163,6 @@ final class GamepadManager {
         }
     }
 
-    /// Reads the first connected extended gamepad. Returns nil when no gamepad is connected.
     func read() -> GamepadSnapshot? {
         guard let pad = GCController.controllers().first(where: { $0.extendedGamepad != nil })?.extendedGamepad else {
             if isConnected {
@@ -178,12 +177,15 @@ final class GamepadManager {
         var snapshot = GamepadSnapshot()
         snapshot.moveX = pad.leftThumbstick.xAxis.value
         snapshot.moveY = pad.leftThumbstick.yAxis.value
-        snapshot.attackHeld = pad.buttonA.isPressed || pad.rightTrigger.isPressed
-        snapshot.dodgePressed = pad.buttonB.isPressed
-        snapshot.standPressed = pad.buttonX.isPressed
-        snapshot.skillPressed = pad.buttonY.isPressed
-        snapshot.timeStopPressed = pad.leftShoulder.isPressed
-        snapshot.ultimatePressed = pad.rightShoulder.isPressed
+        snapshot.lightPressed = pad.buttonA.isPressed
+        snapshot.lightHeld = pad.buttonA.isPressed
+        snapshot.mediumPressed = pad.buttonB.isPressed
+        snapshot.heavyPressed = pad.buttonX.isPressed
+        snapshot.standPressed = pad.buttonY.isPressed
+        snapshot.dodgePressed = pad.leftShoulder.isPressed
+        snapshot.hhaPressed = pad.rightShoulder.isPressed
+        snapshot.ghaPressed = pad.rightTrigger.isPressed
+        snapshot.flashPressed = pad.leftTrigger.isPressed
         snapshot.pausePressed = pad.buttonMenu.isPressed
         return snapshot
     }

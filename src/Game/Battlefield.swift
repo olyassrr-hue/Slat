@@ -502,21 +502,56 @@ enum ProceduralFigure {
     }
 }
 
-// MARK: - Animated fighter rig (real GLB models + procedural fallback)
+// MARK: - Camera mode
 
+enum CameraMode {
+    case normal
+    case hha
+    case gha
+    case ko
+    case victory
+}
+
+// MARK: - Fighter animation states
+
+enum FighterAnim: Equatable {
+    case idle
+    case walk
+    case dash
+    case sidestep
+    case light
+    case medium
+    case heavy
+    case flourish
+    case barrage
+    case guard
+    case guardCrush
+    case hitstun
+    case ko
+    case victory
+    case hha
+    case gha
+}
+
+// MARK: - Animated fighter rig (real GLB models + procedural animation)
+
+/// One fighter: GLB body and Stand from `ModelCache`, driven by embedded GLB clips
+/// (when the file has them) plus a procedural fighting-game animation system.
 final class FighterRig {
     let root = SCNNode()
     private let body = SCNNode()
+    private let modelHolder = SCNNode()
     private let standPivot = SCNNode()
     private let ringMaterial: SCNMaterial
     private let ringNode: SCNNode
     private let shadowNode: SCNNode
 
-    private var blueprint: RigBlueprint
-    private var skinColor: UIColor
-    private var hairColor: UIColor
-    private var palette: (body: UIColor, coat: UIColor, accent: UIColor, aura: UIColor)
-    private var withGhost: Bool
+    private var blueprint: RigBlueprint = .fallback
+    private var skinColor = UIColor(red: 0.96, green: 0.80, blue: 0.68, alpha: 1)
+    private var hairColor = UIColor(red: 0.05, green: 0.05, blue: 0.10, alpha: 1)
+    private var palette: (body: UIColor, coat: UIColor, accent: UIColor, aura: UIColor) =
+        (UIColor.white, UIColor.white, UIColor.white, UIColor.white)
+    private let withGhost: Bool
 
     private var parts: FigureParts?
     private var standParts: FigureParts?
@@ -525,21 +560,20 @@ final class FighterRig {
     private var standMaterials: [SCNMaterial] = []
     private var userKey: String = ""
     private var standKey: String = ""
+    private var embedded: EmbeddedClipPlayer?
 
     var standGlow: Float = 1.0
-    var windup: Float = 0.0
-    var staggerTimer: Float = 0.0
+    private(set) var anim: FighterAnim = .idle
+    private var animTime: Float = 0
+    private var animDuration: Float = 0
+    private var movingSign: Float = 0
+    private var leanDir: Float = 1
+    private var twistSign: Float = 1
+    private let phaseOffset: Float = Float.random(in: 0..<6.28)
 
-    private var punchTimer: Float = 0.0
-    private var punchLeft = false
-    private var hitTimer: Float = 0.0
-    private var collapsed = false
-    private let phaseOffset: Float
-    private let punchDuration: Float = 0.18
-
-    /// Stand offset: behind the user (+Z) and to the shoulder (+X) so meshes never clip.
+    /// Stand offset behind the user (+Z) and to the shoulder (+X) so meshes never clip.
     private let standBaseX: Float = 0.62
-    private let standBaseZ: Float = 0.88
+    private let standBaseZ: Float = 0.86
 
     init(
         blueprint: RigBlueprint,
@@ -557,7 +591,6 @@ final class FighterRig {
         self.hairColor = hair
         self.palette = (bodyColor, coat, accent, aura)
         self.withGhost = withGhost
-        self.phaseOffset = Float.random(in: 0..<6.28)
         self.ringMaterial = MaterialLibrary.shared.constant(ringColor)
         let ringGeo = SCNTorus(ringRadius: 0.52, pipeRadius: 0.022)
         ringGeo.materials = [ringMaterial]
@@ -565,7 +598,7 @@ final class FighterRig {
         ring.position = SCNVector3(0, 0.035, 0)
         self.ringNode = ring
 
-        let shadowGeo = SCNPlane(width: 1.4, height: 1.4)
+        let shadowGeo = SCNPlane(width: 1.5, height: 1.5)
         let shadowMat = SCNMaterial()
         shadowMat.lightingModel = .constant
         shadowMat.diffuse.contents = VFXFactory.contactShadow()
@@ -582,9 +615,11 @@ final class FighterRig {
 
         root.name = "fighter"
         body.name = "body"
+        modelHolder.name = "modelHolder"
         standPivot.name = "stand"
         root.addChildNode(shadowNode)
         root.addChildNode(body)
+        body.addChildNode(modelHolder)
         root.addChildNode(ringNode)
         root.addChildNode(standPivot)
         standPivot.opacity = 0
@@ -595,74 +630,51 @@ final class FighterRig {
 
     // MARK: Character / model setup
 
-    func applyUnit(_ unit: SquadUnit) {
-        let desiredUser = unit.rigKey
-        let desiredStand = unit.standModelKey ?? ""
-        if desiredUser != userKey || desiredStand != standKey {
-            setCharacter(
-                userKey: desiredUser,
-                standKey: unit.standModelKey,
-                blueprint: RigBlueprint.blueprint(for: unit.rigKey),
-                body: unit.bodyColor,
-                coat: unit.coatColor,
-                accent: unit.accentColor,
-                skin: UIColor(red: 0.96, green: 0.80, blue: 0.68, alpha: 1),
-                hair: unit.hairColor,
-                aura: unit.auraColor
-            )
-        } else {
-            applyPalette(body: unit.bodyColor, coat: unit.coatColor, accent: unit.accentColor, aura: unit.auraColor)
-        }
-    }
-
-    /// Replaces the user model and the Stand model for the given keys (procedural fallback when missing).
-    func setCharacter(
-        userKey: String,
-        standKey: String?,
-        blueprint: RigBlueprint,
-        body bodyColor: UIColor,
-        coat: UIColor,
-        accent: UIColor,
-        skin: UIColor,
-        hair: UIColor,
-        aura: UIColor
-    ) {
-        self.blueprint = blueprint
-        self.skinColor = skin
-        self.hairColor = hair
-        self.palette = (bodyColor, coat, accent, aura)
-        self.userKey = userKey
-        self.standKey = standKey ?? ""
+    /// Loads the exact GLB files for the given fighter definition (never another character's model).
+    func setFighter(_ def: FighterDef, role: String = "fighter") {
+        blueprint = RigBlueprint.blueprint(for: def.rigKey)
+        hairColor = def.hairColor
+        palette = (def.bodyColor, def.coatColor, def.accentColor, def.auraColor)
+        skinColor = UIColor(red: 0.96, green: 0.80, blue: 0.68, alpha: 1)
+        userKey = def.rigKey
+        standKey = def.standKey ?? ""
 
         modelNode?.removeFromParentNode()
         modelNode = nil
-        if userKey != "boss", let node = ModelCache.node(userKey: userKey, role: "fighter") {
-            body.addChildNode(node)
-            modelNode = node
-            print("[FighterRig] userKey=\(userKey) fighterModel=GLB")
+        embedded = nil
+        if def.rigKey != "boss", let loaded = ModelCache.model(userKey: def.rigKey, role: role) {
+            modelHolder.addChildNode(loaded.node)
+            modelNode = loaded.node
+            let file = ModelCatalog.character(for: def.rigKey)?.fighter?.file ?? "?"
+            embedded = EmbeddedClipPlayer(model: loaded, characterID: def.rigKey, file: file, preferred: ["idle", "stand", "breath"])
+            if embedded == nil {
+                print("[AnimationLoad] characterID=\(def.rigKey) file=\(file) clipCount=0 (no embedded clip; procedural animation only)")
+            }
+            print("[FighterRig] userKey=\(def.rigKey) fighterModel=GLB")
         } else {
-            print("[FighterRig] userKey=\(userKey) fighterModel=PROCEDURAL (no GLB loaded)")
+            print("[FighterRig] userKey=\(def.rigKey) fighterModel=PROCEDURAL (no GLB loaded)")
         }
 
         standModel?.removeFromParentNode()
         standModel = nil
         standMaterials = []
-        if let key = standKey, let node = ModelCache.node(standKey: key, role: "stand") {
-            node.enumerateHierarchy { n, _ in
+        if let sk = def.standKey, let loaded = ModelCache.standModel(standKey: sk, role: "stand") {
+            loaded.node.enumerateHierarchy { n, _ in
                 guard let geometry = n.geometry else { return }
                 for m in geometry.materials {
                     self.standMaterials.append(m)
                 }
             }
-            standPivot.addChildNode(node)
-            standModel = node
-            print("[FighterRig] standKey=\(key) standModel=GLB")
+            standPivot.addChildNode(loaded.node)
+            standModel = loaded.node
+            let file = ModelCatalog.character(for: sk)?.stand?.file ?? "?"
+            print("[FighterRig] standKey=\(sk) standModel=GLB file=\(file) clips=\(loaded.clips.count)")
         } else {
-            print("[FighterRig] standKey=\(standKey ?? "" ) standModel=PROCEDURAL (no GLB file for this Stand)")
+            print("[FighterRig] standKey=\(def.standKey ?? "") standModel=PROCEDURAL (no GLB file for this Stand)")
         }
 
         rebuildProcedural()
-        applyPalette(body: bodyColor, coat: coat, accent: accent, aura: aura)
+        applyColors()
     }
 
     private func rebuildProcedural() {
@@ -682,7 +694,7 @@ final class FighterRig {
             ghost: false
         )
         p.body.isHidden = modelNode != nil
-        body.addChildNode(p.body)
+        modelHolder.addChildNode(p.body)
         parts = p
 
         if withGhost {
@@ -702,80 +714,84 @@ final class FighterRig {
         }
     }
 
-    func applyPalette(body bodyColor: UIColor, coat coatColor: UIColor, accent accentColor: UIColor, aura auraColor: UIColor) {
-        palette = (bodyColor, coatColor, accentColor, auraColor)
+    private func applyColors() {
         if let p = parts {
-            for m in p.bodyMaterials { m.diffuse.contents = bodyColor }
-            for m in p.coatMaterials { m.diffuse.contents = coatColor }
-            for m in p.accentMaterials { m.diffuse.contents = accentColor }
-            for m in p.auraMaterials { m.diffuse.contents = auraColor }
+            for m in p.bodyMaterials { m.diffuse.contents = palette.body }
+            for m in p.coatMaterials { m.diffuse.contents = palette.coat }
+            for m in p.accentMaterials { m.diffuse.contents = palette.accent }
+            for m in p.auraMaterials { m.diffuse.contents = palette.aura }
         }
         if let g = standParts {
             for m in g.bodyMaterials + g.coatMaterials + g.accentMaterials + g.auraMaterials {
-                m.diffuse.contents = auraColor
+                m.diffuse.contents = palette.aura
             }
         }
-        ringMaterial.diffuse.contents = auraColor
-        ringMaterial.emission.contents = auraColor
-        for (i, m) in standMaterials.enumerated() where i < standMaterials.count {
-            // Subtle aura fill so each Stand pops from the background without losing its textures.
-            m.emission.contents = auraColor.dimmed(0.2)
+        ringMaterial.diffuse.contents = palette.aura
+        ringMaterial.emission.contents = palette.aura
+        for m in standMaterials {
+            m.emission.contents = palette.aura.dimmed(0.2)
         }
     }
 
-    // MARK: Event triggers
+    // MARK: Animation control
 
-    func triggerPunch(left: Bool) {
-        punchLeft = left
-        punchTimer = punchDuration
-    }
-
-    func flinch() {
-        if staggerTimer <= 0 && !collapsed {
-            hitTimer = max(hitTimer, 0.16)
+    func play(_ next: FighterAnim, duration: Float = 0) {
+        if next == .light || next == .medium || next == .flourish || next == .barrage {
+            twistSign = -twistSign
+        }
+        anim = next
+        animTime = 0
+        if duration > 0 {
+            animDuration = duration
+        } else {
+            switch next {
+            case .idle, .barrage, .guard, .guardCrush, .ko, .victory:
+                animDuration = 0
+            case .dash, .sidestep:
+                animDuration = 0.26
+            default:
+                animDuration = 0.35
+            }
         }
     }
 
-    func stagger() {
-        staggerTimer = Float(CombatRules.clashStagger)
-        hitTimer = 0.2
+    func setAnimIfDifferent(_ next: FighterAnim, duration: Float = 0) {
+        if anim != next {
+            play(next, duration: duration)
+        } else if duration > 0 {
+            animDuration = duration
+        }
     }
 
-    func collapse() {
-        collapsed = true
-        staggerTimer = 0
-        hitTimer = 0
-        punchTimer = 0
-        windup = 0
+    func setMoving(_ signed: Float, lean: Float = 1) {
+        movingSign = signed
+        leanDir = lean
     }
 
-    func revive() {
-        collapsed = false
-        staggerTimer = 0
-        hitTimer = 0
-        punchTimer = 0
-        windup = 0
-        standGlow = 1
-        body.position = SCNVector3Zero
-        body.eulerAngles = SCNVector3Zero
+    func resetPose() {
+        anim = .idle
+        animTime = 0
+        animDuration = 0
+        body.simdPosition = SIMD3<Float>(repeating: 0)
+        body.simdOrientation = simd_quatf(angle: 0, axis: SIMD3<Float>(0, 1, 0))
+        body.simdScale = SIMD3<Float>(repeating: 1)
         standPivot.isHidden = false
-        standPivot.scale = SCNVector3(1.1, 1.1, 1.1)
+        standGlow = 1
         ringNode.opacity = 1
+        shadowNode.opacity = 1
     }
 
     // MARK: World helpers
-
-    var staggerTotal: Float { Float(CombatRules.clashStagger) }
 
     func fistWorldPosition(left: Bool) -> SCNVector3 {
         if standGlow > 0.35 && !standPivot.isHidden {
             return standPivot.convertPosition(SCNVector3(left ? -0.26 : 0.26, 1.26, -0.85), to: nil)
         }
-        if modelNode != nil {
-            return body.convertPosition(SCNVector3(left ? -0.24 : 0.24, 1.24, -0.72), to: nil)
-        }
-        let arm = left ? (parts?.leftArm ?? body) : (parts?.rightArm ?? body)
-        return arm.convertPosition(SCNVector3(0, -0.82, 0), to: nil)
+        return body.convertPosition(SCNVector3(left ? -0.24 : 0.24, 1.24, -0.72), to: nil)
+    }
+
+    func standFistWorldPosition(left: Bool) -> SCNVector3 {
+        return standPivot.convertPosition(SCNVector3(left ? -0.26 : 0.26, 1.26, -0.85), to: nil)
     }
 
     func headWorldPosition() -> SCNVector3 {
@@ -790,142 +806,240 @@ final class FighterRig {
 
     // MARK: Per-frame pose
 
-    func tick(dt: Double, time: Float, move: Float, attacking: Bool) {
-        let fdt = Float(dt)
+    private var progress: Float {
+        guard animDuration > 0.0001 else { return 0 }
+        return max(0, min(1, animTime / animDuration))
+    }
 
-        if collapsed {
-            body.position = SCNVector3(0, 0.14, 0.32)
-            body.eulerAngles = SCNVector3(1.32, 0, 0.22)
-            if let p = parts {
-                p.leftArm.eulerAngles = SCNVector3(0.4, 0, -0.7)
-                p.rightArm.eulerAngles = SCNVector3(0.3, 0, 0.7)
-                p.leftLeg?.eulerAngles = SCNVector3(-0.2, 0, 0)
-                p.rightLeg?.eulerAngles = SCNVector3(0.2, 0, 0)
-                p.head.eulerAngles = SCNVector3(0.4, 0, 0)
+    private func pulse(_ p: Float) -> Float {
+        let local = (p - 0.22) / 0.46
+        if local <= 0 { return 0 }
+        return sin(min(1, local) * .pi)
+    }
+
+    func tick(dt: Float, time: Float) {
+        if dt > 0 {
+            animTime += dt
+        }
+        if let clip = embedded, anim == .idle || anim == .victory {
+            clip.tick(dt: dt)
+        }
+
+        let t = time + phaseOffset
+        let breath = sin(t * 3.0) * 0.022
+        let sway = sin(t * 1.3) * 0.035
+
+        // Idle base: fighting stance breathing + micro sway.
+        var pos = SIMD3<Float>(0, breath, 0)
+        var eul = SIMD3<Float>(-0.055 + sin(t * 3.0 + 0.5) * 0.016, sway, sin(t * 1.1) * 0.018)
+        var scl = SIMD3<Float>(1.0 + 0.016 - breath * 0.2, 1.0 - 0.016 + breath * 0.25, 1.0)
+
+        switch anim {
+        case .idle:
+            break
+        case .walk:
+            let m = movingSign
+            let stride = abs(sin(t * 9.0))
+            pos.y = stride * 0.055 + breath * 0.4
+            pos.z = -0.05 * m
+            eul.x = -0.13 * m - 0.03
+            eul.z = sin(t * 9.0) * 0.055 * (m >= 0 ? 1 : -0.5)
+            eul.y = sway * 1.2
+        case .dash:
+            let burst = sin(min(1, progress) * .pi)
+            pos.z = -0.55 * burst
+            pos.y = 0.12 * burst
+            eul.x = -0.45 * burst
+            scl.z = 1.0 + 0.12 * burst
+        case .sidestep:
+            let arc = sin(progress * .pi)
+            pos.x = leanDir * 0.32 * arc
+            pos.z = 0.08 * arc
+            pos.y = 0.06 * arc
+            eul.z = leanDir * 0.34 * arc
+            eul.y = leanDir * 0.25 * arc
+        case .light, .medium, .heavy, .flourish, .hha, .gha:
+            let p = progress
+            let k: Float
+            let isBig: Bool
+            switch anim {
+            case .light: k = 1.0; isBig = false
+            case .medium: k = 1.35; isBig = false
+            case .heavy: k = 1.7; isBig = true
+            case .flourish: k = 1.5; isBig = true
+            case .hha: k = 2.0; isBig = true
+            default: k = 2.2; isBig = true
             }
-            standPivot.isHidden = true
-            standPivot.opacity = 0
-            ringNode.opacity = 0.25
-            return
+            let wind = p < 0.22 ? p / 0.22 : max(0, 1 - (p - 0.22) / 0.22)
+            let strike = pulse(p)
+            pos.z = 0.17 * k * wind - 0.44 * k * strike
+            pos.x = twistSign * 0.10 * k * strike
+            pos.y = 0.02 * wind + 0.11 * k * strike * (isBig ? 0.8 : 0.35)
+            eul.x = 0.13 * wind - 0.24 * strike * min(1.6, k)
+            eul.y = twistSign * (0.42 * wind - 0.64 * strike) * min(1.5, k)
+            eul.z = twistSign * 0.26 * strike * (isBig ? 1.0 : 0.4)
+            scl.z = 1.0 + 0.07 * strike * min(1.8, k)
+            scl.y = 1.0 - 0.05 * wind * (isBig ? 1.4 : 0.8)
+        case .barrage:
+            let vib = sin(t * 62.0)
+            let vib2 = sin(t * 47.0 + 1.3)
+            pos.z = -0.20 + vib * 0.11
+            pos.y = vib2 * 0.035
+            eul.x = -0.15 + vib * 0.03
+            eul.y = vib * 0.24
+            eul.z = vib2 * 0.05
+            scl.z = 1.0 + 0.04 * abs(vib)
+        case .guard:
+            pos.z = 0.10 + sin(t * 2.2) * 0.012
+            pos.y = -0.02 + breath
+            eul.x = 0.10
+            eul.y = sway * 0.6
+            scl.y = 0.94
+        case .guardCrush:
+            let w = t * 8.5
+            pos.x = sin(w) * 0.10
+            pos.y = abs(cos(w * 1.3)) * 0.05
+            eul.x = 0.13 + cos(w * 1.1) * 0.10
+            eul.y = sin(w * 0.9) * 0.30
+            eul.z = sin(w) * 0.24
+        case .hitstun:
+            let k = max(0, animDuration > 0 ? 1 - animTime / animDuration : 0.5)
+            pos.z = 0.34 * k
+            pos.y = 0.03 * k
+            eul.x = 0.35 * k
+            eul.y = -0.18 * k
+            eul.z = sin(t * 40.0) * 0.07 * k
+        case .ko:
+            let raw = animDuration > 0 ? min(1, animTime / animDuration) : 1
+            let fall = raw * raw * (3 - 2 * raw)
+            pos.y = 0.05 * (1 - fall) + 0.17 * fall
+            pos.z = 0.58 * fall
+            eul.x = 1.42 * fall
+            eul.y = 0.18 * fall
+            eul.z = 0.16 * fall
+            scl = SIMD3<Float>(1, 1, 1)
+        case .victory:
+            let raw = animDuration > 0 ? min(1, animTime / animDuration) : 1
+            pos.y = 0.07 * (1 - raw) + sin(t * 2.6) * 0.03
+            eul.x = -0.08 + sin(t * 2.6) * 0.02
+            eul.y = sin(t * 1.4) * 0.32
+            scl = SIMD3<Float>(1.02, 1.03, 1.02)
         }
 
-        punchTimer = max(0, punchTimer - fdt)
-        hitTimer = max(0, hitTimer - fdt)
-        staggerTimer = max(0, staggerTimer - fdt)
+        body.simdPosition = pos
+        body.simdOrientation = simd_quatf(eulerAngles: SCNVector3(eul.x, eul.y, eul.z))
+        body.simdScale = scl
 
-        // Anticipation: pull back on wind-up, lean into movement and attacks.
-        let bob = sin(time * 2.2 + phaseOffset) * 0.024
-        var pitch: Float = -0.07 * move + windup * 0.16
-        var lunge: Float = 0
-        var twist: Float = 0
-        var roll: Float = 0
-        if staggerTimer > 0 {
-            pitch += 0.4
-            lunge += 0.28
-        } else if hitTimer > 0 {
-            let k = hitTimer / 0.16
-            pitch += 0.2 * k
-            lunge += 0.12 * k
-        }
-        if attacking {
-            pitch -= 0.06
-            lunge -= 0.08
-            roll = sin(time * 26.0) * 0.03
-        }
-        if punchTimer > 0 {
-            let k = 1 - punchTimer / punchDuration
-            let reach = sin(k * .pi)
-            lunge -= reach * 0.36
-            twist = (punchLeft ? 1 : -1) * reach * 0.32
-        }
-        body.position = SCNVector3(0, bob, lunge)
-        body.eulerAngles = SCNVector3(pitch, twist + sin(time * 0.8 + phaseOffset) * 0.035, sin(time * 1.1 + phaseOffset) * 0.02 + roll)
-
-        if let p = parts {
-            let swing = sin(time * 10.0) * 0.55 * move
-            p.leftLeg?.eulerAngles = SCNVector3(swing, 0, 0)
-            p.rightLeg?.eulerAngles = SCNVector3(-swing, 0, 0)
-            var leftX: Float = 0.3 + 0.05 * sin(time * 2.4 + phaseOffset)
-            var rightX: Float = 0.3 - 0.05 * sin(time * 2.4 + phaseOffset)
-            var leftZ: Float = -0.22
-            var rightZ: Float = 0.22
-            leftX -= windup * 0.9
-            rightX -= windup * 0.9
-            if staggerTimer > 0 {
-                leftX = 0.5
-                rightX = 0.5
-                leftZ = -0.6
-                rightZ = 0.6
-            } else if attacking {
-                let beat = sin(time * 30.0 + phaseOffset)
-                if beat > 0 {
-                    rightX = 1.5 + 0.16 * sin(time * 46.0)
-                    leftX = 0.7
+        // Procedural fallback limbs (used when a character has no GLB body).
+        if let p = parts, !p.body.isHidden {
+            var lx: Float = 0.38 + 0.06 * sin(t * 2.6)
+            var rx: Float = 0.38 - 0.06 * sin(t * 2.6)
+            var lz: Float = -0.22
+            var rz: Float = 0.22
+            var legSwing: Float = 0
+            var headX: Float = 0
+            switch anim {
+            case .walk:
+                legSwing = sin(t * 10.0) * 0.55 * abs(movingSign)
+            case .dash:
+                legSwing = 0.7
+                lx = 0.8; rx = 0.8
+            case .light, .medium, .heavy, .flourish, .hha, .gha:
+                let strike = pulse(progress)
+                if twistSign >= 0 {
+                    rx = 0.7 + 1.15 * strike
+                    lx = 0.5
                 } else {
-                    leftX = 1.5 + 0.16 * sin(time * 46.0)
-                    rightX = 0.7
+                    lx = 0.7 + 1.15 * strike
+                    rx = 0.5
                 }
-                leftZ = -0.05
-                rightZ = 0.05
+            case .barrage:
+                let b = sin(t * 46.0)
+                if b > 0 { rx = 1.35 + b * 0.2; lx = 0.6 } else { lx = 1.35 - b * 0.2; rx = 0.6 }
+            case .guard:
+                lx = 0.95; rx = 0.95; lz = 0.15; rz = -0.15
+            case .guardCrush:
+                lx = 0.5; rx = 0.5; lz = -0.75; rz = 0.75
+            case .hitstun, .ko:
+                lx = 0.45; rx = 0.45; lz = -0.65; rz = 0.65
+            case .victory:
+                lx = -0.15; rx = -0.15; lz = -1.35; rz = 1.35
+                headX = -0.12
+            default:
+                break
             }
-            if punchTimer > 0 {
-                let k = 1 - punchTimer / punchDuration
-                let reach = 0.6 + 1.0 * sin(k * .pi)
-                if punchLeft {
-                    leftX = reach
-                    leftZ = -0.05
-                } else {
-                    rightX = reach
-                    rightZ = 0.05
-                }
-            }
-            p.leftArm.eulerAngles = SCNVector3(leftX, 0, leftZ)
-            p.rightArm.eulerAngles = SCNVector3(rightX, 0, rightZ)
-            p.head.eulerAngles = SCNVector3(-windup * 0.12 + sin(time * 1.6 + phaseOffset) * 0.03, sin(time * 0.8 + phaseOffset) * 0.05, 0)
+            p.leftArm.eulerAngles = SCNVector3(lx, 0, lz)
+            p.rightArm.eulerAngles = SCNVector3(rx, 0, rz)
+            p.leftLeg?.eulerAngles = SCNVector3(legSwing, 0, 0)
+            p.rightLeg?.eulerAngles = SCNVector3(-legSwing, 0, 0)
+            p.head.eulerAngles = SCNVector3(headX, sway * 2, 0)
         }
 
-        // Stand: floats behind the shoulder, hovers, and lunges out when the user punches.
+        // Stand: hovers and sways behind the shoulder, lunges on attacks.
         let glow = max(0, min(1, standGlow))
         standPivot.isHidden = glow < 0.01
         standPivot.opacity = CGFloat(glow)
         let gs = 1.1 * (0.84 + 0.16 * glow)
         standPivot.scale = SCNVector3(gs, gs, gs)
-        var sx = standBaseX
-        var sy: Float = 0.2 + sin(time * 1.9 + phaseOffset) * 0.075
-        var sz = standBaseZ + sin(time * 1.2 + phaseOffset) * 0.03
-        var sPitch: Float = -0.05
-        var sYaw: Float = 0.1 + sin(time * 0.7 + phaseOffset) * 0.1
-        if attacking {
-            sz -= 0.7 + sin(time * 38.0) * 0.08
-            sx -= 0.4
-            sPitch = -0.14
-        }
-        if punchTimer > 0 {
-            let k = 1 - punchTimer / punchDuration
-            let reach = sin(k * .pi)
-            sz -= reach * 1.25
-            sx -= reach * 0.34
-            sYaw = (punchLeft ? 0.4 : -0.4) * reach
-        }
-        standPivot.position = SCNVector3(sx, sy, sz)
-        standPivot.eulerAngles = SCNVector3(sPitch, sYaw, 0)
 
-        if let g = standParts {
-            g.leftArm.eulerAngles = SCNVector3(attacking ? 1.3 + 0.2 * sin(time * 44.0) : 0.55, 0, -0.3)
-            g.rightArm.eulerAngles = SCNVector3(attacking ? 1.3 - 0.2 * sin(time * 44.0) : 0.55, 0, 0.3)
+        var sp = SIMD3<Float>(standBaseX, 0.22 + sin(t * 2.0) * 0.085, standBaseZ + sin(t * 1.3) * 0.04)
+        var se = SIMD3<Float>(-0.05, 0.10 + sin(t * 0.8) * 0.12, 0)
+
+        switch anim {
+        case .barrage:
+            let vib = sin(t * 62.0)
+            sp = SIMD3<Float>(0.14, 0.34 + sin(t * 47.0) * 0.04, 0.04 + vib * 0.10)
+            se = SIMD3<Float>(-0.18 + vib * 0.04, vib * 0.22, 0)
+        case .light, .medium, .heavy, .flourish, .hha, .gha:
+            let strike = pulse(progress)
+            let reach: Float = (anim == .hha || anim == .gha) ? 1.35 : 1.0
+            sp.z = standBaseZ - 0.88 * reach * strike
+            sp.x = standBaseX - 0.42 * strike
+            sp.y = 0.22 + 0.28 * strike
+            se = SIMD3<Float>(-0.15 - 0.12 * strike, 0.38 * twistSign * strike, 0)
+        case .guard:
+            sp = SIMD3<Float>(0.18, 0.20 + sin(t * 2.0) * 0.03, -0.12)
+            se = SIMD3<Float>(0.05, 0.05, 0)
+        case .guardCrush, .hitstun:
+            spzOffset(&sp, amount: 0.35)
+            sp.y = 0.10
+            se = SIMD3<Float>(0.24, 0, sin(t * 9.0) * 0.15)
+        case .ko:
+            let fade = animDuration > 0 ? max(0, 1 - animTime / 0.45) : 0
+            standPivot.opacity = CGFloat(glow * fade)
+            sp.z = standBaseZ + 0.35 * min(1, animTime / 0.5)
+            sp.y = 0.06
+        case .victory:
+            sp.y = 0.30 + sin(t * 2.0) * 0.06
+            sp.z = standBaseZ + 0.15
+            se = SIMD3<Float>(-0.10, sin(t * 1.2) * 0.25, 0)
+        default:
+            break
+        }
+        standPivot.position = SCNVector3(sp.x, sp.y, sp.z)
+        standPivot.eulerAngles = SCNVector3(se.x, se.y, se.z)
+
+        if let g = standParts, !g.body.isHidden {
+            let attacking = anim == .barrage
+            g.leftArm.eulerAngles = SCNVector3(attacking ? 1.3 + 0.2 * sin(t * 44.0) : 0.55, 0, -0.3)
+            g.rightArm.eulerAngles = SCNVector3(attacking ? 1.3 - 0.2 * sin(t * 44.0) : 0.55, 0, 0.3)
             g.head.eulerAngles = SCNVector3(-0.05, 0, 0)
         }
     }
+
+    private func spzOffset(_ p: inout SIMD3<Float>, amount: Float) {
+        p.z += amount
+    }
 }
 
-// MARK: - Camera mode
-
-enum CameraMode {
-    case normal
-    case clash
-    case ultimate
-    case timeStop
-    case victory
+extension simd_quatf {
+    /// Builds a quaternion from SceneKit-style Euler angles (pitch X, yaw Y, roll Z).
+    init(eulerAngles e: SCNVector3) {
+        let qx = simd_quatf(angle: Float(e.x), axis: SIMD3<Float>(1, 0, 0))
+        let qy = simd_quatf(angle: Float(e.y), axis: SIMD3<Float>(0, 1, 0))
+        let qz = simd_quatf(angle: Float(e.z), axis: SIMD3<Float>(0, 0, 1))
+        self = simd_mul(simd_mul(qy, qx), qz)
+    }
 }
 
 // MARK: - Battlefield (camera, arena, lights, effects)
@@ -939,28 +1053,25 @@ final class Battlefield {
     private let camera = SCNCamera()
 
     private var playerTarget = CombatRules.startPlayer
-    private var bossTarget = CombatRules.startBoss
+    private var bossTarget = CombatRules.startOpponent
     private var playerDisplay = CombatRules.startPlayer
-    private var bossDisplay = CombatRules.startBoss
+    private var bossDisplay = CombatRules.startOpponent
     private var playerYaw: Float = 0
     private var bossYaw: Float = .pi
     private var elapsed: Float = 0
-    private var bossClock: Float = 0
     private var shakeAmount: Float = 0
-    private var lastBossTarget = CombatRules.startBoss
-    private var bossMove: Float = 0
     private var drama: Float = 0
     private var dramaTarget: Float = 0
+    private var focusOnPlayer: Bool = true
     private var breakables: [SCNNode] = []
 
     private var cameraMode: CameraMode = .normal
     private var modeTime: Float = 0
-    private var camPos = SIMD3<Float>(0, 2.3, 4.9)
-    private var camLook = SIMD3<Float>(0, 1.2, 0)
+    private var camPos = SIMD3<Float>(0, 1.9, 6.2)
+    private var camLook = SIMD3<Float>(0, 1.15, 0)
     private var camFov: Float = 44
-    private var currentTheme: StageTheme = .cairo
+    private var currentTheme: StageTheme = .void
 
-    // Stage materials (retinted per stage theme)
     private let floorMaterial = SCNMaterial()
     private let discMaterial = MaterialLibrary.shared.constant(UIColor(red: 0.11, green: 0.09, blue: 0.24, alpha: 1))
     private let ringMaterial = MaterialLibrary.shared.constant(UIColor(red: 0.55, green: 0.35, blue: 1.0, alpha: 1))
@@ -976,12 +1087,12 @@ final class Battlefield {
     private var moteSpeeds: [Float] = []
     private var moteMaterials: [SCNMaterial] = []
 
-    init(unit: SquadUnit) {
+    init(playerDef: FighterDef) {
         let skin = UIColor(red: 0.96, green: 0.80, blue: 0.68, alpha: 1)
         scene = SCNScene()
         scene.background.contents = UIColor(red: 0.02, green: 0.02, blue: 0.06, alpha: 1)
-        scene.fogStartDistance = 18
-        scene.fogEndDistance = 44
+        scene.fogStartDistance = 20
+        scene.fogEndDistance = 48
         scene.fogColor = UIColor(red: 0.04, green: 0.03, blue: 0.12, alpha: 1)
 
         camera.fieldOfView = 44
@@ -991,9 +1102,8 @@ final class Battlefield {
         cameraNode.camera = camera
         cameraNode.name = "battleCamera"
 
-        let bossBlueprint = RigBlueprint.blueprint(for: "boss")
         boss = FighterRig(
-            blueprint: bossBlueprint,
+            blueprint: RigBlueprint.blueprint(for: "boss"),
             body: UIColor(red: 0.16, green: 0.05, blue: 0.09, alpha: 1),
             coat: UIColor(red: 0.08, green: 0.02, blue: 0.05, alpha: 1),
             accent: UIColor(red: 0.95, green: 0.78, blue: 0.25, alpha: 1),
@@ -1001,22 +1111,22 @@ final class Battlefield {
             hair: UIColor(red: 0.95, green: 0.85, blue: 0.4, alpha: 1),
             aura: UIColor(red: 1.0, green: 0.2, blue: 0.28, alpha: 1),
             ringColor: UIColor(red: 1.0, green: 0.2, blue: 0.28, alpha: 1),
-            withGhost: false
-        )
-
-        let blueprint = RigBlueprint.blueprint(for: unit.rigKey)
-        player = FighterRig(
-            blueprint: blueprint,
-            body: unit.bodyColor,
-            coat: unit.coatColor,
-            accent: unit.accentColor,
-            skin: skin,
-            hair: unit.hairColor,
-            aura: unit.auraColor,
-            ringColor: unit.auraColor,
             withGhost: true
         )
-        player.applyUnit(unit)
+        boss.setFighter(FighterCatalog.vampireDIO, role: "opponent")
+
+        player = FighterRig(
+            blueprint: RigBlueprint.blueprint(for: playerDef.rigKey),
+            body: playerDef.bodyColor,
+            coat: playerDef.coatColor,
+            accent: playerDef.accentColor,
+            skin: skin,
+            hair: playerDef.hairColor,
+            aura: playerDef.auraColor,
+            ringColor: playerDef.auraColor,
+            withGhost: true
+        )
+        player.setFighter(playerDef, role: "fighter")
 
         floorMaterial.lightingModel = .blinn
         floorMaterial.diffuse.contents = UIColor(red: 0.09, green: 0.08, blue: 0.15, alpha: 1)
@@ -1030,7 +1140,7 @@ final class Battlefield {
         scene.rootNode.addChildNode(player.root)
         scene.rootNode.addChildNode(boss.root)
         snapCameraToDefault()
-        resetActors(playerPos: CombatRules.startPlayer, bossPos: CombatRules.startBoss)
+        resetActors(playerPos: CombatRules.startPlayer, bossPos: CombatRules.startOpponent)
     }
 
     // MARK: Scene construction
@@ -1038,75 +1148,73 @@ final class Battlefield {
     private func buildArena() {
         let lib = MaterialLibrary.shared
 
-        // Textured stone floor with a soft vignette (bigger arena for landscape play).
-        let floorGeo = SCNPlane(width: 36, height: 36)
+        let floorGeo = SCNPlane(width: 40, height: 30)
         floorGeo.materials = [floorMaterial]
         let floor = SCNNode(geometry: floorGeo)
         floor.eulerAngles = SCNVector3(-Float.pi / 2, 0, 0)
         floor.position = SCNVector3(0, -0.02, -2)
         scene.rootNode.addChildNode(floor)
 
-        let discGeo = SCNCylinder(radius: 4.0, height: 0.05)
+        let discGeo = SCNCylinder(radius: 5.6, height: 0.05)
         discGeo.materials = [discMaterial]
         let disc = SCNNode(geometry: discGeo)
-        disc.position = SCNVector3(0, 0.01, -0.45)
+        disc.scale = SCNVector3(1.0, 1.0, 0.42)
+        disc.position = SCNVector3(0, 0.01, -0.2)
         scene.rootNode.addChildNode(disc)
 
-        let ringGeo = SCNTorus(ringRadius: 4.0, pipeRadius: 0.04)
+        let ringGeo = SCNTorus(ringRadius: 5.6, pipeRadius: 0.045)
         ringGeo.materials = [ringMaterial]
         let ring = SCNNode(geometry: ringGeo)
-        ring.position = SCNVector3(0, 0.06, -0.45)
+        ring.scale = SCNVector3(1.0, 1.0, 0.42)
+        ring.position = SCNVector3(0, 0.06, -0.2)
         scene.rootNode.addChildNode(ring)
 
-        let innerRingGeo = SCNTorus(ringRadius: 2.55, pipeRadius: 0.02)
+        let innerRingGeo = SCNTorus(ringRadius: 3.1, pipeRadius: 0.02)
         innerRingGeo.materials = [innerRingMaterial]
         let innerRing = SCNNode(geometry: innerRingGeo)
-        innerRing.position = SCNVector3(0, 0.06, -0.45)
+        innerRing.scale = SCNVector3(1.0, 1.0, 0.42)
+        innerRing.position = SCNVector3(0, 0.06, -0.2)
         scene.rootNode.addChildNode(innerRing)
 
-        // Arena pillars with glow strips
-        let pillarGeo = SCNCylinder(radius: 0.16, height: 3.6)
+        let pillarGeo = SCNCylinder(radius: 0.16, height: 4.2)
         pillarGeo.materials = [lib.constant(UIColor(red: 0.09, green: 0.08, blue: 0.2, alpha: 1))]
-        let glowGeo = SCNBox(width: 0.06, height: 2.6, length: 0.06, chamferRadius: 0.02)
+        let glowGeo = SCNBox(width: 0.06, height: 3.0, length: 0.06, chamferRadius: 0.02)
         glowGeo.materials = [glowMaterial]
-        let pillarSpots: [(Float, Float)] = [(-5.0, -2.3), (5.0, -2.3), (-4.7, -5.6), (4.7, -5.6)]
+        let pillarSpots: [(Float, Float)] = [(-6.2, -1.6), (6.2, -1.6), (-5.6, -4.4), (5.6, -4.4)]
         for spot in pillarSpots {
             let pillar = SCNNode(geometry: pillarGeo)
-            pillar.position = SCNVector3(spot.0, 1.8, spot.1)
+            pillar.position = SCNVector3(spot.0, 2.1, spot.1)
             scene.rootNode.addChildNode(pillar)
             let glow = SCNNode(geometry: glowGeo)
-            glow.position = SCNVector3(spot.0, 1.8, spot.1 + 0.19)
+            glow.position = SCNVector3(spot.0, 2.1, spot.1 + 0.19)
             scene.rootNode.addChildNode(glow)
         }
 
-        // Backdrop skyline
-        let towerGeo = SCNBox(width: 1.1, height: 7.0, length: 1.1, chamferRadius: 0.05)
+        let towerGeo = SCNBox(width: 1.1, height: 7.5, length: 1.1, chamferRadius: 0.05)
         towerGeo.materials = [lib.constant(UIColor(red: 0.05, green: 0.05, blue: 0.13, alpha: 1))]
-        let windowGeo = SCNBox(width: 0.18, height: 5.0, length: 0.06, chamferRadius: 0.02)
+        let windowGeo = SCNBox(width: 0.18, height: 5.2, length: 0.06, chamferRadius: 0.02)
         windowGeo.materials = [windowMaterial]
-        let towers: [(Float, Float, Float)] = [(-6.2, -9.5, 8.0), (-2.8, -12.0, 9.0), (2.4, -12.5, 8.0), (6.4, -10.0, 7.0)]
+        let towers: [(Float, Float, Float)] = [(-7.0, -8.5, 8.0), (-3.2, -10.5, 9.0), (2.8, -11.0, 8.0), (7.2, -9.0, 7.0)]
         for towerSpot in towers {
             let tower = SCNNode(geometry: towerGeo)
-            tower.position = SCNVector3(towerSpot.0, 3.5, towerSpot.1)
+            tower.position = SCNVector3(towerSpot.0, 3.75, towerSpot.1)
             scene.rootNode.addChildNode(tower)
             let windowNode = SCNNode(geometry: windowGeo)
-            windowNode.position = SCNVector3(towerSpot.0, 4.0, towerSpot.1 + 0.57)
+            windowNode.position = SCNVector3(towerSpot.0, 4.2, towerSpot.1 + 0.57)
             windowNode.scale = SCNVector3(1, towerSpot.2 / 7.0, 1)
             scene.rootNode.addChildNode(windowNode)
         }
 
-        // Golden halo behind the boss
-        let haloGeo = SCNTorus(ringRadius: 2.8, pipeRadius: 0.055)
+        let haloGeo = SCNTorus(ringRadius: 3.2, pipeRadius: 0.06)
         haloGeo.materials = [haloMaterial]
         let halo = SCNNode(geometry: haloGeo)
-        halo.position = SCNVector3(0, 3.4, -8.2)
+        halo.position = SCNVector3(0, 3.8, -7.5)
         halo.eulerAngles = SCNVector3(1.2, 0, 0)
         scene.rootNode.addChildNode(halo)
 
-        // Breakable stage props
         let crateGeo = SCNBox(width: 0.4, height: 0.4, length: 0.4, chamferRadius: 0.04)
         crateGeo.materials = [lib.cel(UIColor(red: 0.32, green: 0.28, blue: 0.52, alpha: 1))]
-        let crateSpots: [(Float, Float)] = [(-3.5, 0.9), (3.5, 0.9), (-3.6, -2.6), (3.6, -2.6), (-2.2, 1.4), (2.2, 1.4)]
+        let crateSpots: [(Float, Float)] = [(-5.0, 0.7), (5.0, 0.7), (-5.2, -1.8), (5.2, -1.8)]
         for spot in crateSpots {
             let crate = SCNNode(geometry: crateGeo)
             crate.position = SCNVector3(spot.0, 0.2, spot.1)
@@ -1116,7 +1224,6 @@ final class Battlefield {
     }
 
     private func buildLights() {
-        // Warm key light with real shadows.
         keyLight.type = .directional
         keyLight.color = UIColor(red: 1.0, green: 0.86, blue: 0.66, alpha: 1)
         keyLight.intensity = 1150
@@ -1125,17 +1232,16 @@ final class Battlefield {
         keyLight.shadowColor = UIColor(white: 0, alpha: 0.62)
         keyLight.shadowMapSize = CGSize(width: 2048, height: 2048)
         keyLight.shadowSampleCount = 8
-        keyLight.orthographicScale = 9
+        keyLight.orthographicScale = 10
         keyLight.automaticallyAdjustsShadowProjection = false
         keyLight.zNear = 0.5
-        keyLight.zFar = 42
+        keyLight.zFar = 46
         let keyNode = SCNNode()
         keyNode.light = keyLight
-        keyNode.position = SCNVector3(4.0, 8.0, 6.0)
-        keyNode.look(at: SCNVector3(0, 0.9, -0.3))
+        keyNode.position = SCNVector3(4.0, 8.0, 7.0)
+        keyNode.look(at: SCNVector3(0, 0.9, -0.2))
         scene.rootNode.addChildNode(keyNode)
 
-        // Cool rim light from behind for silhouette pop.
         rimLight.type = .directional
         rimLight.color = UIColor(red: 0.42, green: 0.58, blue: 1.0, alpha: 1)
         rimLight.intensity = 760
@@ -1146,7 +1252,6 @@ final class Battlefield {
         rimNode.look(at: SCNVector3(0, 1.1, 0))
         scene.rootNode.addChildNode(rimNode)
 
-        // Soft front fill so faces and textures stay readable.
         let fill = SCNLight()
         fill.type = .directional
         fill.color = UIColor(red: 0.86, green: 0.82, blue: 1.0, alpha: 1)
@@ -1154,7 +1259,7 @@ final class Battlefield {
         fill.castsShadow = false
         let fillNode = SCNNode()
         fillNode.light = fill
-        fillNode.position = SCNVector3(1.0, 2.6, 8.0)
+        fillNode.position = SCNVector3(1.0, 2.6, 9.0)
         fillNode.look(at: SCNVector3(0, 1.2, 0))
         scene.rootNode.addChildNode(fillNode)
 
@@ -1168,8 +1273,7 @@ final class Battlefield {
     }
 
     private func buildMotes() {
-        let plane = SCNPlane(width: 0.085, height: 0.085)
-        for i in 0..<26 {
+        for _ in 0..<24 {
             let mat = SCNMaterial()
             mat.lightingModel = .constant
             mat.diffuse.contents = VFXFactory.mote(color: UIColor(red: 1.0, green: 0.85, blue: 0.45, alpha: 1))
@@ -1181,9 +1285,9 @@ final class Battlefield {
             geo.materials = [mat]
             let node = SCNNode(geometry: geo)
             node.position = SCNVector3(
-                Float.random(in: -5.2...5.2),
+                Float.random(in: -6.0...6.0),
                 Float.random(in: 0.2...4.0),
-                Float.random(in: -6.5...2.4)
+                Float.random(in: -5.0...2.0)
             )
             node.constraints = [SCNBillboardConstraint()]
             node.renderingOrder = 20
@@ -1193,24 +1297,30 @@ final class Battlefield {
             moteSpeeds.append(Float.random(in: 0.08...0.3))
             moteMaterials.append(mat)
         }
-        _ = plane
     }
 
     // MARK: State injection
 
     private func snapCameraToDefault() {
-        let playerPos = playerDisplay
-        let bossPos = bossDisplay
-        let midpoint = (playerPos + bossPos) * 0.5
-        let toBoss = bossPos - playerPos
-        let dir = simd_normalize(toBoss)
-        let right = simd_normalize(simd_cross(SIMD3<Float>(0, 1, 0), dir))
-        camPos = playerPos - dir * 4.6 + right * 1.15 + SIMD3<Float>(0, 1.95, 0)
-        camLook = midpoint + SIMD3<Float>(0, 1.15, 0)
-        camFov = 46
+        let midpoint = (playerDisplay + bossDisplay) * 0.5
+        camPos = SIMD3<Float>(min(max(midpoint.x + 0.7, -1.4), 1.4), 1.85, 6.2)
+        camLook = SIMD3<Float>(midpoint.x * 0.7, 1.12, 0)
+        camFov = 44
         cameraNode.simdPosition = camPos
         cameraNode.look(at: SCNVector3(camLook.x, camLook.y, camLook.z))
         camera.fieldOfView = CGFloat(camFov)
+    }
+
+    func configureOpponent(_ def: FighterDef) {
+        print("[Battlefield] configureOpponent fighterID=\(def.id) rigKey=\(def.rigKey) standKey=\(def.standKey ?? "none")")
+        boss.setFighter(def, role: "opponent")
+        boss.standGlow = 1.0
+    }
+
+    func configurePlayer(_ def: FighterDef) {
+        print("[Battlefield] configurePlayer fighterID=\(def.id) rigKey=\(def.rigKey) standKey=\(def.standKey ?? "none")")
+        player.setFighter(def, role: "fighter")
+        player.standGlow = 1.0
     }
 
     func resetActors(playerPos: SIMD3<Float>, bossPos: SIMD3<Float>) {
@@ -1218,13 +1328,11 @@ final class Battlefield {
         bossTarget = bossPos
         playerDisplay = playerPos
         bossDisplay = bossPos
-        lastBossTarget = bossPos
-        bossMove = 0
         shakeAmount = 0
         playerYaw = yawFacing(from: playerPos, to: bossPos)
         bossYaw = yawFacing(from: bossPos, to: playerPos)
-        player.revive()
-        boss.revive()
+        player.resetPose()
+        boss.resetPose()
         player.root.simdPosition = playerPos
         boss.root.simdPosition = bossPos
         player.root.eulerAngles = SCNVector3(0, playerYaw, 0)
@@ -1239,11 +1347,7 @@ final class Battlefield {
         }
     }
 
-    func applyUnit(_ unit: SquadUnit) {
-        player.applyUnit(unit)
-    }
-
-    /// Retints the arena, lights and particles for the current stage theme and picks the boss model.
+    /// Retints the arena, lights and particles for the stage theme.
     func applyStage(_ spec: StageSpec) {
         let theme = spec.theme
         currentTheme = theme
@@ -1258,7 +1362,6 @@ final class Battlefield {
         scene.fogColor = theme.fogColor
         scene.background.contents = VFXFactory.sky(top: theme.fogColor.dimmed(1.1), bottom: theme.accentColor.dimmed(0.35))
 
-        // Warm / cool contrast: golden twilight for Cairo and the Over Heaven raid, cooler for other parts.
         switch theme {
         case .cairo, .void:
             keyLight.color = UIColor(red: 1.0, green: 0.8, blue: 0.5, alpha: 1)
@@ -1275,59 +1378,37 @@ final class Battlefield {
         for m in moteMaterials {
             m.diffuse.contents = moteImage
         }
-        configureBoss(for: spec)
     }
 
-    private func configureBoss(for spec: StageSpec) {
-        // Exact boss ID -> character ID mapping from ModelCatalog. Stages without a matching
-        // GLB use the procedural boss only; no other character's model is borrowed.
-        let entry = ModelCatalog.bossEntry(forStageID: spec.id, mode: spec.mode)
-        let key = entry?.characterID ?? "boss"
-        let standKey: String? = (entry?.stand != nil) ? entry?.characterID : nil
-        print("[Battlefield] configureBoss stage=\(spec.id) mode=\(spec.mode.rawValue) bossID=\(entry.map { $0.characterID == ModelCatalog.vampireDIO.characterID ? "boss_dio" : "boss_dio_over_heaven" } ?? "procedural_boss") userKey=\(key) standKey=\(standKey ?? "none")")
-        boss.setCharacter(
-            userKey: key,
-            standKey: standKey,
-            blueprint: RigBlueprint.blueprint(for: "boss"),
-            body: UIColor(red: 0.14, green: 0.05, blue: 0.10, alpha: 1),
-            coat: UIColor(red: 0.07, green: 0.02, blue: 0.06, alpha: 1),
-            accent: spec.theme.accentColor,
-            skin: UIColor(red: 0.86, green: 0.78, blue: 0.74, alpha: 1),
-            hair: UIColor(red: 0.95, green: 0.85, blue: 0.4, alpha: 1),
-            aura: spec.theme.bossAura
-        )
-        boss.standGlow = standKey != nil ? 1.0 : 0.0
+    func setTimeStop(_ on: Bool) {
+        MaterialLibrary.shared.setTimeStop(on)
     }
 
-    /// 0 = normal over-the-shoulder camera, 1 = tight dramatic zoom (clash / ultimate).
     func setDrama(_ value: Float) {
         dramaTarget = max(0, min(1, value))
     }
 
-    /// Switches the cinematic camera state (normal, clash, ultimate orbit, tight Time Stop, victory).
+    func setFocus(player isPlayer: Bool) {
+        focusOnPlayer = isPlayer
+    }
+
     func setCameraMode(_ mode: CameraMode) {
         guard mode != cameraMode else { return }
         cameraMode = mode
         modeTime = 0
     }
 
-    /// Destroys one breakable stage prop with sparks and a manga decal.
-    func shatterBreakable() {
-        guard let node = breakables.first(where: { $0.parent != nil }) else { return }
-        let pos = node.position
-        let gold = UIColor(red: 1.0, green: 0.85, blue: 0.4, alpha: 1)
-        spawnSpark(at: SCNVector3(pos.x, 0.45, pos.z), color: gold, bossHit: true)
-        spawnSpark(at: SCNVector3(pos.x + 0.15, 0.3, pos.z + 0.1), color: UIColor(red: 0.8, green: 0.5, blue: 1.0, alpha: 1), bossHit: false)
-        spawnDecal(text: "バキッ", at: SCNVector3(pos.x, 1.0, pos.z), color: gold, width: 1.1, hold: 0.2)
-        node.removeFromParentNode()
-    }
-
     func setPlayerStandGlow(_ value: Float) {
         player.standGlow = max(0, min(1, value))
     }
 
-    func setTimeStop(_ on: Bool) {
-        MaterialLibrary.shared.setTimeStop(on)
+    func setBossStandGlow(_ value: Float) {
+        boss.standGlow = max(0, min(1, value))
+    }
+
+    func setActorsVisible(_ visible: Bool) {
+        player.root.isHidden = !visible
+        boss.root.isHidden = !visible
     }
 
     func setActorTargets(playerPos: SIMD3<Float>, bossPos: SIMD3<Float>) {
@@ -1339,10 +1420,12 @@ final class Battlefield {
         shakeAmount = max(shakeAmount, amount)
     }
 
-    // MARK: Positions for effects
-
     func fistImpactPoint(left: Bool) -> SCNVector3 {
         player.fistWorldPosition(left: left)
+    }
+
+    func standFistPoint(left: Bool) -> SCNVector3 {
+        player.standFistWorldPosition(left: left)
     }
 
     func playerHeadPosition() -> SCNVector3 {
@@ -1355,36 +1438,25 @@ final class Battlefield {
 
     // MARK: Per-frame update
 
-    func tick(dt: Double, playerMoving: Float, playerBarraging: Bool, bossFrozen: Bool) {
+    func tick(dt: Double, time: Float) {
         let fdt = Float(dt)
         elapsed += fdt
-        if !bossFrozen {
-            bossClock += fdt
-        }
 
-        let follow = min(1, fdt * 20)
+        let follow = min(1, fdt * 22)
         playerDisplay = simd_mix(playerDisplay, playerTarget, SIMD3<Float>(repeating: follow))
         bossDisplay = simd_mix(bossDisplay, bossTarget, SIMD3<Float>(repeating: follow))
         player.root.simdPosition = playerDisplay
         boss.root.simdPosition = bossDisplay
 
         let playerTargetYaw = yawFacing(from: playerDisplay, to: bossDisplay)
-        playerYaw = lerpAngle(playerYaw, playerTargetYaw, min(1, fdt * 12))
+        playerYaw = lerpAngle(playerYaw, playerTargetYaw, min(1, fdt * 14))
         player.root.eulerAngles = SCNVector3(0, playerYaw, 0)
-        if !bossFrozen {
-            let bossTargetYaw = yawFacing(from: bossDisplay, to: playerDisplay)
-            bossYaw = lerpAngle(bossYaw, bossTargetYaw, min(1, fdt * 8))
-        }
+        let bossTargetYaw = yawFacing(from: bossDisplay, to: playerDisplay)
+        bossYaw = lerpAngle(bossYaw, bossTargetYaw, min(1, fdt * 14))
         boss.root.eulerAngles = SCNVector3(0, bossYaw, 0)
 
-        let bossStep = simd_distance(bossTarget, lastBossTarget)
-        lastBossTarget = bossTarget
-        let bossSpeed = fdt > 0 ? bossStep / fdt : 0
-        let bossMoveTarget: Float = bossFrozen ? 0 : min(1, bossSpeed * 0.9)
-        bossMove += (bossMoveTarget - bossMove) * min(1, fdt * 8)
-
-        player.tick(dt: dt, time: elapsed, move: min(1, playerMoving), attacking: playerBarraging)
-        boss.tick(dt: bossFrozen ? 0 : dt, time: bossClock, move: bossMove, attacking: false)
+        player.tick(dt: fdt, time: elapsed)
+        boss.tick(dt: fdt, time: elapsed)
 
         drama += (dramaTarget - drama) * min(1, fdt * 4)
         updateCamera(fdt: fdt)
@@ -1397,7 +1469,7 @@ final class Battlefield {
             p.y += moteSpeeds[i] * fdt
             p.x += sin(elapsed * 0.6 + Float(i)) * 0.06 * fdt
             if p.y > 4.2 {
-                p = SIMD3<Float>(Float.random(in: -5.2...5.2), 0.15, Float.random(in: -6.5...2.4))
+                p = SIMD3<Float>(Float.random(in: -6.0...6.0), 0.15, Float.random(in: -5.0...2.0))
             }
             mote.simdPosition = p
         }
@@ -1405,51 +1477,51 @@ final class Battlefield {
 
     private func updateCamera(fdt: Float) {
         modeTime += fdt
-        let playerPos = playerDisplay
-        let bossPos = bossDisplay
-        let midpoint = (playerPos + bossPos) * 0.5
-        let toBoss = bossPos - playerPos
-        let dist = max(simd_length(toBoss), 0.001)
-        let dir = toBoss / dist
-        let right = simd_normalize(simd_cross(SIMD3<Float>(0, 1, 0), dir))
+        let pPos = playerDisplay
+        let oPos = bossDisplay
+        let midpoint = (pPos + oPos) * 0.5
+        let focus = focusOnPlayer ? pPos : oPos
+        let other = focusOnPlayer ? oPos : pPos
+        let toOther = other - focus
+        let sep = max(simd_length(toOther), 0.001)
+        let dir = toOther / sep
 
         var desiredPos: SIMD3<Float>
         var desiredLook: SIMD3<Float>
-        var desiredFov: Float = 46
+        var desiredFov: Float = 44
 
         switch cameraMode {
         case .normal:
-            let tight = drama
-            let back: Float = 4.6 - tight * 1.5
-            let side: Float = 1.15 - tight * 0.5
-            let height: Float = 1.95 - tight * 0.3
-            desiredPos = playerPos - dir * back + right * side + SIMD3<Float>(0, height, 0)
-            desiredLook = midpoint + dir * (dist * 0.14) + SIMD3<Float>(0, 1.15, 0)
-            desiredFov = 46 - tight * 8
-        case .clash:
-            let side = simd_cross(SIMD3<Float>(0, 1, 0), dir)
-            desiredPos = midpoint + side * 2.6 + SIMD3<Float>(0, 1.2, 0) + dir * 0.25
-            desiredLook = midpoint + SIMD3<Float>(0, 1.18, 0)
-            desiredFov = 36
-        case .ultimate:
-            let angle = modeTime * 1.9
+            let spread = abs(pPos.x - oPos.x)
+            let back: Float = 5.5 + min(spread, 6.0) * 0.26 - drama * 1.3
+            let cx = min(max(midpoint.x + 0.85, -1.4), 1.4)
+            desiredPos = SIMD3<Float>(cx, 1.82 - drama * 0.2 + min(spread, 5.0) * 0.04, back)
+            desiredLook = SIMD3<Float>(midpoint.x * 0.82, 1.12, 0)
+            desiredFov = 44 - drama * 7
+        case .hha:
+            desiredPos = focus + SIMD3<Float>(0, 1.42, 3.0) + dir * 1.05
+            desiredLook = focus + SIMD3<Float>(0, 1.22, 0) + dir * 0.55
+            desiredFov = 31
+        case .gha:
+            let angle = modeTime * 2.1
             let radius: Float = 3.3
-            desiredPos = midpoint + SIMD3<Float>(cos(angle) * radius, 1.35 + sin(angle * 0.7) * 0.4, sin(angle) * radius)
-            desiredLook = midpoint + SIMD3<Float>(0, 1.15, 0)
-            desiredFov = 40
-        case .timeStop:
-            desiredPos = playerPos - dir * 2.4 + right * 0.5 + SIMD3<Float>(0, 1.4, 0)
-            desiredLook = midpoint + SIMD3<Float>(0, 1.25, 0)
-            desiredFov = 32
+            desiredPos = midpoint + SIMD3<Float>(cos(angle) * radius, 1.55 + sin(angle * 0.7) * 0.35, 2.6 + sin(angle) * 1.2)
+            desiredLook = midpoint + SIMD3<Float>(0, 1.18, 0)
+            desiredFov = 34
+        case .ko:
+            let push = min(1.2, modeTime * 0.7)
+            desiredPos = focus + SIMD3<Float>(0, 1.15 - push * 0.2, 3.5 - push * 0.5)
+            desiredLook = focus + SIMD3<Float>(0, 0.75, 0)
+            desiredFov = 37
         case .victory:
-            let angle = modeTime * 0.8
-            let radius: Float = 3.9
-            desiredPos = midpoint + SIMD3<Float>(cos(angle) * radius, 1.7, sin(angle) * radius)
-            desiredLook = midpoint + SIMD3<Float>(0, 1.15, 0)
-            desiredFov = 42
+            let angle = modeTime * 0.9
+            let radius: Float = 3.4
+            desiredPos = focus + SIMD3<Float>(cos(angle) * radius * 0.6, 1.85, 2.8 + sin(angle) * 0.8)
+            desiredLook = focus + SIMD3<Float>(0, 1.15, 0)
+            desiredFov = 38
         }
 
-        let blend = min(1, fdt * (cameraMode == .normal ? 5.5 : 3.2))
+        let blend = min(1, fdt * (cameraMode == .normal ? 5.5 : 3.4))
         camPos = simd_mix(camPos, desiredPos, SIMD3<Float>(repeating: blend))
         camLook = simd_mix(camLook, desiredLook, SIMD3<Float>(repeating: blend))
         camFov += (desiredFov - camFov) * blend
@@ -1481,13 +1553,13 @@ final class Battlefield {
         return mat
     }
 
-    func spawnSpark(at position: SCNVector3, color: UIColor, bossHit: Bool) {
-        spawnBurst(at: position, color: color, bossHit: bossHit)
-        spawnShockwave(at: SCNVector3(position.x, 0.06, position.z), color: color, scale: bossHit ? 1.0 : 0.65)
-        spawnDebris(at: position, color: color, count: bossHit ? 6 : 3)
+    func spawnSpark(at position: SCNVector3, color: UIColor, heavy: Bool) {
+        spawnBurst(at: position, color: color, heavy: heavy)
+        spawnShockwave(at: SCNVector3(position.x, 0.06, position.z), color: color, scale: heavy ? 1.0 : 0.65)
+        spawnDebris(at: position, color: color, count: heavy ? 6 : 3)
     }
 
-    func spawnBurst(at position: SCNVector3, color: UIColor, bossHit: Bool) {
+    func spawnBurst(at position: SCNVector3, color: UIColor, heavy: Bool = false) {
         let plane = SCNPlane(width: 1.0, height: 1.0)
         plane.materials = [billboardMaterial(image: VFXFactory.burst(color: color), add: true)]
         let node = SCNNode(geometry: plane)
@@ -1496,7 +1568,7 @@ final class Battlefield {
         node.renderingOrder = 40
         node.scale = SCNVector3(0.3, 0.3, 0.3)
         scene.rootNode.addChildNode(node)
-        let target: CGFloat = bossHit ? 1.85 : 1.15
+        let target: CGFloat = heavy ? 2.0 : 1.15
         let pop = SCNAction.group([
             SCNAction.scale(to: target, duration: 0.11),
             SCNAction.sequence([SCNAction.wait(duration: 0.04), SCNAction.fadeOut(duration: 0.16)])
@@ -1505,7 +1577,7 @@ final class Battlefield {
     }
 
     func spawnSlash(at position: SCNVector3, color: UIColor, angle: Float = 0) {
-        let plane = SCNPlane(width: 1.7, height: 1.7)
+        let plane = SCNPlane(width: 1.9, height: 1.9)
         plane.materials = [billboardMaterial(image: VFXFactory.slash(color: color), add: true)]
         let node = SCNNode(geometry: plane)
         node.position = position
@@ -1515,10 +1587,48 @@ final class Battlefield {
         node.scale = SCNVector3(0.5, 0.5, 0.5)
         scene.rootNode.addChildNode(node)
         let act = SCNAction.group([
-            SCNAction.sequence([SCNAction.scale(to: 1.25, duration: 0.09), SCNAction.scale(to: 1.4, duration: 0.12)]),
-            SCNAction.sequence([SCNAction.wait(duration: 0.07), SCNAction.fadeOut(duration: 0.14)])
+            SCNAction.sequence([SCNAction.scale(to: 1.3, duration: 0.09), SCNAction.scale(to: 1.45, duration: 0.13)]),
+            SCNAction.sequence([SCNAction.wait(duration: 0.07), SCNAction.fadeOut(duration: 0.15)])
         ])
         node.runAction(SCNAction.sequence([act, SCNAction.removeFromParentNode()]))
+    }
+
+    /// Small radial punch trail used by Stand Barrage.
+    func spawnPunchTrail(at position: SCNVector3, color: UIColor) {
+        let plane = SCNPlane(width: 0.75, height: 0.75)
+        plane.materials = [billboardMaterial(image: VFXFactory.burst(color: color), add: true)]
+        let node = SCNNode(geometry: plane)
+        node.position = position
+        node.constraints = [SCNBillboardConstraint()]
+        node.renderingOrder = 44
+        node.scale = SCNVector3(0.15, 0.15, 0.15)
+        scene.rootNode.addChildNode(node)
+        let jitter = SCNVector3(Float.random(in: -0.22...0.22), Float.random(in: -0.18...0.18), 0.12)
+        let act = SCNAction.group([
+            SCNAction.moveBy(x: CGFloat(jitter.x), y: CGFloat(jitter.y), z: CGFloat(jitter.z), duration: 0.16),
+            SCNAction.sequence([SCNAction.scale(to: 0.9, duration: 0.08), SCNAction.fadeOut(duration: 0.1)])
+        ])
+        node.runAction(SCNAction.sequence([act, SCNAction.removeFromParentNode()]))
+    }
+
+    /// Dust puffs kicked up by dashes and sidesteps.
+    func spawnDust(at position: SCNVector3, color: UIColor = UIColor(white: 0.85, alpha: 1)) {
+        for _ in 0..<5 {
+            let plane = SCNPlane(width: 0.3, height: 0.3)
+            plane.materials = [billboardMaterial(image: VFXFactory.mote(color: color), add: false)]
+            let node = SCNNode(geometry: plane)
+            node.position = SCNVector3(position.x + Float.random(in: -0.18...0.18), 0.08, position.z + Float.random(in: -0.1...0.1))
+            node.constraints = [SCNBillboardConstraint()]
+            node.renderingOrder = 30
+            node.scale = SCNVector3(0.3, 0.3, 0.3)
+            scene.rootNode.addChildNode(node)
+            let dx = CGFloat(Float.random(in: -0.35...0.35))
+            let act = SCNAction.group([
+                SCNAction.moveBy(x: dx, y: 0.35, z: 0, duration: 0.3),
+                SCNAction.sequence([SCNAction.scale(to: 1.0, duration: 0.18), SCNAction.fadeOut(duration: 0.14)])
+            ])
+            node.runAction(SCNAction.sequence([act, SCNAction.removeFromParentNode()]))
+        }
     }
 
     func spawnShockwave(at position: SCNVector3, color: UIColor, scale: Float = 1.0) {
@@ -1559,14 +1669,12 @@ final class Battlefield {
         }
     }
 
-    /// Golden "Reality Overwrite" lightning: three jagged bolts around a target.
     func spawnLightning(at position: SCNVector3, color: UIColor) {
-        let gold = color
-        let mat = MaterialLibrary.shared.constant(gold)
+        let mat = MaterialLibrary.shared.constant(color)
         mat.blendMode = .add
         mat.writesToDepthBuffer = false
         for i in 0..<3 {
-            let bolt = SCNBox(width: 0.055, height: 2.3, length: 0.055, chamferRadius: 0.01)
+            let bolt = SCNBox(width: 0.055, height: 2.6, length: 0.055, chamferRadius: 0.01)
             bolt.materials = [mat]
             let node = SCNNode(geometry: bolt)
             let angle = Float(i) * 2.1 + Float.random(in: 0...0.6)
@@ -1584,10 +1692,9 @@ final class Battlefield {
             ])
             node.runAction(SCNAction.sequence([flash, SCNAction.removeFromParentNode()]))
         }
-        spawnBurst(at: position, color: gold, bossHit: true)
+        spawnBurst(at: position, color: color, heavy: true)
     }
 
-    /// A glowing projectile that travels from `from` to `to` (Emerald Splash, knives) and then calls back.
     func spawnProjectile(from: SIMD3<Float>, to: SIMD3<Float>, color: UIColor, duration: Double = 0.2, completion: (() -> Void)? = nil) {
         let start = SCNVector3(from.x, 1.3, from.z)
         let end = SCNVector3(to.x, 1.3, to.z)
@@ -1615,40 +1722,6 @@ final class Battlefield {
             completion?()
         }
         node.runAction(SCNAction.sequence([move, finish, SCNAction.removeFromParentNode()]))
-    }
-
-    /// Emerald Barrier / tripwire zone drawn on the floor.
-    func spawnBarrierZone(at position: SIMD3<Float>, color: UIColor) {
-        let holder = SCNNode()
-        holder.name = "barrier"
-        holder.position = SCNVector3(position.x, 0.05, position.z)
-        let mat = MaterialLibrary.shared.constant(color)
-        mat.blendMode = .add
-        mat.writesToDepthBuffer = false
-        for r in [0.42, 0.62, 0.82] {
-            let torus = SCNTorus(ringRadius: CGFloat(r), pipeRadius: 0.018)
-            torus.materials = [mat]
-            let node = SCNNode(geometry: torus)
-            holder.addChildNode(node)
-        }
-        for i in 0..<6 {
-            let angle = Float(i) * .pi / 3
-            let spike = SCNCone(topRadius: 0.0, bottomRadius: 0.07, height: 0.34)
-            spike.materials = [mat]
-            let node = SCNNode(geometry: spike)
-            node.position = SCNVector3(cos(angle) * 0.62, 0.17, sin(angle) * 0.62)
-            holder.addChildNode(node)
-        }
-        holder.renderingOrder = 30
-        holder.opacity = 0
-        scene.rootNode.addChildNode(holder)
-        holder.runAction(SCNAction.fadeOpacity(to: 1.0, duration: 0.12))
-    }
-
-    func clearBarrierZones() {
-        for node in scene.rootNode.childNodes where node.name == "barrier" {
-            node.runAction(SCNAction.sequence([SCNAction.fadeOut(duration: 0.18), SCNAction.removeFromParentNode()]))
-        }
     }
 
     func spawnDecal(text: String, at position: SCNVector3, color: UIColor, width: CGFloat, hold: Double = 0.3) {

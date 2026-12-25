@@ -22,6 +22,8 @@ struct GameRootView: View {
                 ModesView(controller: controller)
             case .story:
                 StorySelectView(controller: controller)
+            case .training:
+                TrainingSetupView(controller: controller)
             case .team:
                 TeamSelectView(controller: controller)
             case .disk:

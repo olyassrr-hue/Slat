@@ -7,6 +7,7 @@ enum Screen: Equatable {
     case menu
     case modes
     case story
+    case training
     case team
     case disk
     case settings
@@ -21,6 +22,7 @@ enum GameMode: String, CaseIterable, Codable, Identifiable {
     case duel
     case tower
     case dungeon
+    case training
 
     var id: String { rawValue }
 
@@ -31,6 +33,7 @@ enum GameMode: String, CaseIterable, Codable, Identifiable {
         case .duel: return "DUELS OF FATE"
         case .tower: return "TOWER OF TRIALS"
         case .dungeon: return "ANOMALY DUNGEON"
+        case .training: return "TRAINING MODE"
         }
     }
 
@@ -41,6 +44,7 @@ enum GameMode: String, CaseIterable, Codable, Identifiable {
         case .duel: return "PvP-style arena duel vs an AI rival."
         case .tower: return "Endless floors. Every win climbs higher."
         case .dungeon: return "Roguelite anomaly floors with random bosses."
+        case .training: return "Practice combos against a controllable dummy."
         }
     }
 
@@ -51,6 +55,7 @@ enum GameMode: String, CaseIterable, Codable, Identifiable {
         case .duel: return "figure.fencing"
         case .tower: return "building.columns.fill"
         case .dungeon: return "cube.transparent.fill"
+        case .training: return "figure.martial.arts"
         }
     }
 }
@@ -261,6 +266,17 @@ enum StageCatalog {
                 midSpeaker: name, midLine: "SKREEEE!",
                 outroSpeaker: "NAVIGATOR", outroLine: "Anomaly cleared. Take the shards and go deeper.",
                 rewardPoints: 6, rewardXP: 260
+            )
+
+        case .training:
+            return StageSpec(
+                id: "training", mode: .training, partLabel: "TRAINING", chapter: "ASBR LAB",
+                location: "Training Stage", quest: "PRACTICE COMBOS",
+                bossName: "TRAINING DUMMY", bossHP: CombatRules.maxHP, theme: .void,
+                introSpeaker: "LAB", introLine: "Practice your combos. Toggle the dummy on the right.",
+                midSpeaker: "LAB", midLine: "Keep the combo going!",
+                outroSpeaker: "LAB", outroLine: "Training complete.",
+                rewardPoints: 0, rewardXP: 0
             )
         }
     }

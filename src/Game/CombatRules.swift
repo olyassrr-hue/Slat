@@ -5,357 +5,303 @@ import UIKit
 
 enum GamePhase: Equatable {
     case title
+    case roundIntro
     case fighting
+    case ko
     case victory
     case defeat
 }
 
-// MARK: - Squad unit
+// MARK: - Move data
 
-enum UnitTrait: String, Codable {
-    case rush
-    case pierce
-    case splash
-    case burn
-    case poison
-    case weight
-    case restore
-
-    /// Status applied by the unit's skill and ultimate. `nil` = pure damage / support.
-    var status: StatusKind? {
-        switch self {
-        case .rush, .pierce, .restore: return nil
-        case .splash: return .emerald
-        case .burn: return .burn
-        case .poison: return .poison
-        case .weight: return .weight
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .rush: return "ORA RUSH"
-        case .pierce: return "PIERCING"
-        case .splash: return "EMERALD SPLASH"
-        case .burn: return "FLAME BURN"
-        case .poison: return "VIRUS POISON"
-        case .weight: return "GRAVITY WEIGHT"
-        case .restore: return "RESTORATION"
-        }
-    }
-
-    var summary: String {
-        switch self {
-        case .rush: return "No status. Raw barrage damage and time freeze."
-        case .pierce: return "No status. Highest single-target rush damage."
-        case .splash: return "Applies EMERALD: damage over time and slowed boss."
-        case .burn: return "Applies BURN: heavy damage over time."
-        case .poison: return "Applies POISON: long damage over time."
-        case .weight: return "Applies WEIGHT: the boss moves and recovers slower."
-        case .restore: return "Restoration: heals the squad when the ultimate lands."
-        }
-    }
+enum MoveKind: String, CaseIterable {
+    case light
+    case medium
+    case heavy
+    case flourish
+    case barrage
+    case hha
+    case gha
 }
 
-/// Per-character combat kit used by the Stand Rush button and the boss AI.
-enum FighterKit: String, Codable {
-    case ora
-    case fencing
-    case emerald
-    case knives
-    case overwrite
-    case ripple
-
-    var skillButtonTitle: String {
-        switch self {
-        case .ora: return "FINGER"
-        case .fencing: return "ARMOR"
-        case .emerald: return "SPLASH"
-        case .knives: return "KNIVES"
-        case .overwrite: return "REWRITE"
-        case .ripple: return "RUSH"
-        }
-    }
-}
-
-struct SquadUnit: Identifiable, Equatable {
-    let id: Int
+/// Frame data for one attack. Times are in seconds. `damage` is in HP points (max HP = 1000).
+struct MoveSpec {
     let name: String
+    let startup: Double
+    let active: Double
+    let recovery: Double
+    let damage: Double
+    let hitstun: Double
+    let blockstun: Double
+    let range: Float
+    let guardDamage: Double
+    let meterGain: Double
+    let pushback: Float
+    let knockdown: Bool
+
+    var total: Double { startup + active + recovery }
+}
+
+// MARK: - Fighter definitions
+
+/// One playable fighter or opponent with its exact model keys (`ModelCatalog`).
+struct FighterDef: Identifiable, Equatable {
+    let id: String
+    let displayName: String
     let standName: String
+    let rigKey: String
+    let standKey: String?
     let oraCry: String
-    let skillName: String
-    let skillCry: String
-    let ultimateName: String
-    let ultimateCry: String
-    let trait: UnitTrait
+    let hhaName: String
+    let ghaName: String
     let bodyColor: UIColor
     let coatColor: UIColor
     let accentColor: UIColor
     let auraColor: UIColor
     let hairColor: UIColor
-    let maxHP: Double
-    let oraDamage: Double
-    let moveSpeed: Double
-    let skillDamage: Double
-    let skillCooldown: Double
-    let ultimateDuration: Double
-    let ultimateDamage: Double
-    let freezesTime: Bool
-    let rigKey: String
-    let standModelKey: String?
-    let kit: FighterKit
+    let walkSpeed: Float
+    let hp: Double
+    let power: Double
 }
 
-enum SquadCatalog {
-    /// Seven playable Stand masters. Pick any three for the active team.
-    static let units: [SquadUnit] = [
-        SquadUnit(
-            id: 0, name: "JOTARO", standName: "STAR PLATINUM",
-            oraCry: "ORA ORA ORA!", skillName: "STAND RUSH", skillCry: "ORA!",
-            ultimateName: "STAR PLATINUM: THE WORLD", ultimateCry: "THE WORLD!",
-            trait: .rush,
-            bodyColor: UIColor(red: 0.12, green: 0.11, blue: 0.22, alpha: 1),
-            coatColor: UIColor(red: 0.06, green: 0.06, blue: 0.14, alpha: 1),
-            accentColor: UIColor(red: 0.95, green: 0.78, blue: 0.25, alpha: 1),
-            auraColor: UIColor(red: 0.56, green: 0.38, blue: 1.0, alpha: 1),
-            hairColor: UIColor(red: 0.05, green: 0.05, blue: 0.10, alpha: 1),
-            maxHP: 110, oraDamage: 5.6, moveSpeed: 3.0,
-            skillDamage: 48, skillCooldown: 6.0,
-            ultimateDuration: 2.4, ultimateDamage: 270, freezesTime: true, rigKey: "jotaro", standModelKey: "jotaro", kit: .ora
-        ),
-        SquadUnit(
-            id: 1, name: "POLNAREFF", standName: "SILVER CHARIOT",
-            oraCry: "HORA HORA!", skillName: "SWORD VOLLEY", skillCry: "HORA!",
-            ultimateName: "ARMOR PIERCING RUSH", ultimateCry: "PIERCE!!",
-            trait: .pierce,
-            bodyColor: UIColor(red: 0.80, green: 0.84, blue: 0.92, alpha: 1),
-            coatColor: UIColor(red: 0.12, green: 0.13, blue: 0.22, alpha: 1),
-            accentColor: UIColor(red: 0.35, green: 0.75, blue: 1.0, alpha: 1),
-            auraColor: UIColor(red: 0.55, green: 0.86, blue: 1.0, alpha: 1),
-            hairColor: UIColor(red: 0.93, green: 0.93, blue: 0.97, alpha: 1),
-            maxHP: 95, oraDamage: 6.2, moveSpeed: 2.65,
-            skillDamage: 58, skillCooldown: 5.0,
-            ultimateDuration: 2.2, ultimateDamage: 300, freezesTime: false, rigKey: "polnareff", standModelKey: "polnareff", kit: .fencing
-        ),
-        SquadUnit(
-            id: 2, name: "KAKYOIN", standName: "HIEROPHANT GREEN",
-            oraCry: "EMERALD!", skillName: "EMERALD SPLASH", skillCry: "SPLASH!",
-            ultimateName: "20M EMERALD SPLASH", ultimateCry: "EMERALD WAVE!",
-            trait: .splash,
-            bodyColor: UIColor(red: 0.08, green: 0.24, blue: 0.17, alpha: 1),
-            coatColor: UIColor(red: 0.05, green: 0.13, blue: 0.10, alpha: 1),
-            accentColor: UIColor(red: 0.55, green: 1.0, blue: 0.45, alpha: 1),
-            auraColor: UIColor(red: 0.20, green: 0.95, blue: 0.55, alpha: 1),
-            hairColor: UIColor(red: 0.62, green: 0.10, blue: 0.12, alpha: 1),
-            maxHP: 90, oraDamage: 5.1, moveSpeed: 2.85,
-            skillDamage: 44, skillCooldown: 6.0,
-            ultimateDuration: 2.3, ultimateDamage: 285, freezesTime: false, rigKey: "kakyoin", standModelKey: "kakyoin", kit: .emerald
-        ),
-        SquadUnit(
-            id: 3, name: "AVDOL", standName: "MAGICIAN'S RED",
-            oraCry: "CROSS FIRE!", skillName: "CROSSFIRE", skillCry: "BURN!",
-            ultimateName: "CROSSFIRE HURRICANE", ultimateCry: "HURRICANE!",
-            trait: .burn,
-            bodyColor: UIColor(red: 0.55, green: 0.18, blue: 0.08, alpha: 1),
-            coatColor: UIColor(red: 0.24, green: 0.07, blue: 0.05, alpha: 1),
-            accentColor: UIColor(red: 1.0, green: 0.75, blue: 0.25, alpha: 1),
-            auraColor: UIColor(red: 1.0, green: 0.42, blue: 0.14, alpha: 1),
-            hairColor: UIColor(red: 0.08, green: 0.06, blue: 0.06, alpha: 1),
-            maxHP: 100, oraDamage: 5.4, moveSpeed: 2.75,
-            skillDamage: 46, skillCooldown: 6.0,
-            ultimateDuration: 2.3, ultimateDamage: 290, freezesTime: false, rigKey: "avdol", standModelKey: nil, kit: .ripple
-        ),
-        SquadUnit(
-            id: 4, name: "FUGO", standName: "PURPLE HAZE",
-            oraCry: "HAZE!", skillName: "HAZE FANG", skillCry: "FANG!",
-            ultimateName: "PURPLE HAZE DISTORTION", ultimateCry: "DISTORTION!",
-            trait: .poison,
-            bodyColor: UIColor(red: 0.88, green: 0.86, blue: 0.94, alpha: 1),
-            coatColor: UIColor(red: 0.45, green: 0.28, blue: 0.68, alpha: 1),
-            accentColor: UIColor(red: 0.85, green: 0.35, blue: 0.95, alpha: 1),
-            auraColor: UIColor(red: 0.74, green: 0.32, blue: 1.0, alpha: 1),
-            hairColor: UIColor(red: 0.82, green: 0.76, blue: 0.3, alpha: 1),
-            maxHP: 92, oraDamage: 5.3, moveSpeed: 2.8,
-            skillDamage: 45, skillCooldown: 6.5,
-            ultimateDuration: 2.4, ultimateDamage: 280, freezesTime: false, rigKey: "fugo", standModelKey: nil, kit: .ripple
-        ),
-        SquadUnit(
-            id: 5, name: "KOICHI", standName: "ECHOES ACT 3",
-            oraCry: "3 FREEZE!", skillName: "3 FREEZE", skillCry: "S-H-I-T!",
-            ultimateName: "ECHOES ACT 3: HEAVY WEIGHT", ultimateCry: "3 FREEZE!!",
-            trait: .weight,
-            bodyColor: UIColor(red: 0.20, green: 0.30, blue: 0.65, alpha: 1),
-            coatColor: UIColor(red: 0.10, green: 0.15, blue: 0.40, alpha: 1),
-            accentColor: UIColor(red: 0.30, green: 0.80, blue: 0.95, alpha: 1),
-            auraColor: UIColor(red: 0.35, green: 0.80, blue: 1.0, alpha: 1),
-            hairColor: UIColor(red: 0.25, green: 0.30, blue: 0.55, alpha: 1),
-            maxHP: 96, oraDamage: 4.8, moveSpeed: 2.95,
-            skillDamage: 40, skillCooldown: 5.5,
-            ultimateDuration: 2.2, ultimateDamage: 250, freezesTime: false, rigKey: "koichi", standModelKey: nil, kit: .ripple
-        ),
-        SquadUnit(
-            id: 6, name: "JOSUKE", standName: "CRAZY DIAMOND",
-            oraCry: "DORA!", skillName: "DORA SMASH", skillCry: "DORARARA!",
-            ultimateName: "CRAZY DIAMOND: GREAT DORA RUSH", ultimateCry: "DORA!!",
-            trait: .restore,
-            bodyColor: UIColor(red: 0.10, green: 0.14, blue: 0.30, alpha: 1),
-            coatColor: UIColor(red: 0.06, green: 0.08, blue: 0.20, alpha: 1),
-            accentColor: UIColor(red: 0.95, green: 0.80, blue: 0.30, alpha: 1),
-            auraColor: UIColor(red: 0.40, green: 0.75, blue: 1.0, alpha: 1),
-            hairColor: UIColor(red: 0.06, green: 0.06, blue: 0.10, alpha: 1),
-            maxHP: 115, oraDamage: 5.8, moveSpeed: 2.8,
-            skillDamage: 50, skillCooldown: 6.0,
-            ultimateDuration: 2.4, ultimateDamage: 265, freezesTime: false, rigKey: "josuke", standModelKey: nil, kit: .ripple
-        )        ,
-        SquadUnit(
-            id: 7, name: "DIO", standName: "THE WORLD",
-            oraCry: "MUDA MUDA MUDA!", skillName: "KNIFE VOLLEY", skillCry: "MUDA!",
-            ultimateName: "ROAD ROLLER", ultimateCry: "WRYYY!",
-            trait: .restore,
-            bodyColor: UIColor(red: 0.92, green: 0.78, blue: 0.18, alpha: 1),
-            coatColor: UIColor(red: 0.14, green: 0.12, blue: 0.09, alpha: 1),
-            accentColor: UIColor(red: 1.0, green: 0.85, blue: 0.35, alpha: 1),
-            auraColor: UIColor(red: 1.0, green: 0.62, blue: 0.2, alpha: 1),
-            hairColor: UIColor(red: 0.95, green: 0.82, blue: 0.3, alpha: 1),
-            maxHP: 105, oraDamage: 5.9, moveSpeed: 2.9,
-            skillDamage: 52, skillCooldown: 5.5,
-            ultimateDuration: 2.3, ultimateDamage: 290, freezesTime: true,
-            rigKey: "dio", standModelKey: nil, kit: .knives
-        ),
-        SquadUnit(
-            id: 8, name: "DIO OVER HEAVEN", standName: "THE WORLD OVER HEAVEN",
-            oraCry: "MUDA MUDA MUDA!", skillName: "REALITY OVERWRITE", skillCry: "OVERWRITE!",
-            ultimateName: "HEAVEN ASCENDED", ultimateCry: "I AM HEAVEN!",
-            trait: .weight,
-            bodyColor: UIColor(red: 0.92, green: 0.86, blue: 0.62, alpha: 1),
-            coatColor: UIColor(red: 0.96, green: 0.94, blue: 0.86, alpha: 1),
-            accentColor: UIColor(red: 1.0, green: 0.82, blue: 0.28, alpha: 1),
-            auraColor: UIColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 1),
-            hairColor: UIColor(red: 0.95, green: 0.92, blue: 0.42, alpha: 1),
-            maxHP: 120, oraDamage: 6.4, moveSpeed: 2.85,
-            skillDamage: 68, skillCooldown: 6.5,
-            ultimateDuration: 2.5, ultimateDamage: 320, freezesTime: true,
-            rigKey: "dio_over_heaven", standModelKey: "dio_over_heaven", kit: .overwrite
+enum FighterCatalog {
+    static let jotaro = FighterDef(
+        id: "jotaro", displayName: "JOTARO KUJO", standName: "STAR PLATINUM",
+        rigKey: "jotaro", standKey: "jotaro",
+        oraCry: "ORA ORA ORA!", hhaName: "STAR PLATINUM: THE WORLD", ghaName: "ORA ORA ORA BEATDOWN",
+        bodyColor: UIColor(red: 0.12, green: 0.11, blue: 0.22, alpha: 1),
+        coatColor: UIColor(red: 0.06, green: 0.06, blue: 0.14, alpha: 1),
+        accentColor: UIColor(red: 0.95, green: 0.78, blue: 0.25, alpha: 1),
+        auraColor: UIColor(red: 0.56, green: 0.38, blue: 1.0, alpha: 1),
+        hairColor: UIColor(red: 0.05, green: 0.05, blue: 0.10, alpha: 1),
+        walkSpeed: 3.1, hp: 1000, power: 1.0
+    )
+    static let polnareff = FighterDef(
+        id: "polnareff", displayName: "JEAN PIERRE POLNAREFF", standName: "SILVER CHARIOT",
+        rigKey: "polnareff", standKey: "polnareff",
+        oraCry: "HORA HORA HORA!", hhaName: "ARMOR PIERCING RUSH", ghaName: "CHARIOT REQUIEM SLASH",
+        bodyColor: UIColor(red: 0.80, green: 0.84, blue: 0.92, alpha: 1),
+        coatColor: UIColor(red: 0.12, green: 0.13, blue: 0.22, alpha: 1),
+        accentColor: UIColor(red: 0.35, green: 0.75, blue: 1.0, alpha: 1),
+        auraColor: UIColor(red: 0.55, green: 0.86, blue: 1.0, alpha: 1),
+        hairColor: UIColor(red: 0.93, green: 0.93, blue: 0.97, alpha: 1),
+        walkSpeed: 2.85, hp: 960, power: 1.06
+    )
+    static let kakyoin = FighterDef(
+        id: "kakyoin", displayName: "NORIAKI KAKYOIN", standName: "HIEROPHANT GREEN",
+        rigKey: "kakyoin", standKey: "kakyoin",
+        oraCry: "EMERALD SPLASH!", hhaName: "20M EMERALD SPLASH", ghaName: "EMERALD WATER DRAGON",
+        bodyColor: UIColor(red: 0.08, green: 0.24, blue: 0.17, alpha: 1),
+        coatColor: UIColor(red: 0.05, green: 0.13, blue: 0.10, alpha: 1),
+        accentColor: UIColor(red: 0.55, green: 1.0, blue: 0.45, alpha: 1),
+        auraColor: UIColor(red: 0.20, green: 0.95, blue: 0.55, alpha: 1),
+        hairColor: UIColor(red: 0.62, green: 0.10, blue: 0.12, alpha: 1),
+        walkSpeed: 3.0, hp: 930, power: 1.02
+    )
+    static let vampireDIO = FighterDef(
+        id: "dio", displayName: "VAMPIRE DIO", standName: "THE WORLD",
+        rigKey: "dio", standKey: nil,
+        oraCry: "MUDA MUDA MUDA!", hhaName: "THE WORLD: TIME STOP", ghaName: "ROAD ROLLER DA",
+        bodyColor: UIColor(red: 0.92, green: 0.78, blue: 0.18, alpha: 1),
+        coatColor: UIColor(red: 0.14, green: 0.12, blue: 0.09, alpha: 1),
+        accentColor: UIColor(red: 1.0, green: 0.85, blue: 0.35, alpha: 1),
+        auraColor: UIColor(red: 1.0, green: 0.62, blue: 0.2, alpha: 1),
+        hairColor: UIColor(red: 0.95, green: 0.82, blue: 0.3, alpha: 1),
+        walkSpeed: 2.9, hp: 1000, power: 1.0
+    )
+    static let dioOverHeaven = FighterDef(
+        id: "dio_over_heaven", displayName: "DIO OVER HEAVEN", standName: "THE WORLD OVER HEAVEN",
+        rigKey: "dio_over_heaven", standKey: "dio_over_heaven",
+        oraCry: "MUDA MUDA MUDA!", hhaName: "REALITY OVERWRITE", ghaName: "HEAVEN ASCENDED",
+        bodyColor: UIColor(red: 0.92, green: 0.86, blue: 0.62, alpha: 1),
+        coatColor: UIColor(red: 0.96, green: 0.94, blue: 0.86, alpha: 1),
+        accentColor: UIColor(red: 1.0, green: 0.82, blue: 0.28, alpha: 1),
+        auraColor: UIColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 1),
+        hairColor: UIColor(red: 0.95, green: 0.92, blue: 0.42, alpha: 1),
+        walkSpeed: 2.95, hp: 1040, power: 1.08
+    )
+
+    static let playable: [FighterDef] = [jotaro, polnareff, kakyoin]
+    static let dummyChoices: [FighterDef] = [vampireDIO, dioOverHeaven]
+
+    static func fighter(id: String) -> FighterDef? {
+        ([jotaro, polnareff, kakyoin, vampireDIO, dioOverHeaven]).first { $0.id == id }
+    }
+
+    /// Opponent for a story / arcade stage. Only stages whose boss has an exact GLB get that GLB.
+    /// Other stages use a procedural opponent: no other character's model is borrowed.
+    static func opponent(for spec: StageSpec) -> FighterDef {
+        if spec.mode == .raid || spec.mode == .duel || spec.mode == .tower || spec.mode == .dungeon {
+            return dioOverHeaven
+        }
+        if spec.id == "part1" || spec.id == "part3" {
+            return vampireDIO
+        }
+        let theme = spec.theme
+        return FighterDef(
+            id: "procedural_boss", displayName: spec.bossName, standName: "UNKNOWN STAND",
+            rigKey: "boss", standKey: nil,
+            oraCry: "MUDA MUDA!", hhaName: "DARK PULSE", ghaName: "FINAL CURSE",
+            bodyColor: UIColor(red: 0.16, green: 0.05, blue: 0.09, alpha: 1),
+            coatColor: UIColor(red: 0.08, green: 0.02, blue: 0.05, alpha: 1),
+            accentColor: theme.accentColor,
+            auraColor: theme.bossAura,
+            hairColor: UIColor(red: 0.95, green: 0.85, blue: 0.4, alpha: 1),
+            walkSpeed: 2.75, hp: 1000, power: 1.0
         )
-    ]
-
-    static let defaultTeam = [0, 1, 2]
+    }
 }
 
-// MARK: - Combat rules
+// MARK: - Move tables
+
+enum FighterMoves {
+    /// Light chain step 1...3.
+    static func light(step: Int, def: FighterDef, standOn: Bool) -> MoveSpec {
+        let reach: Float = standOn ? 1.95 : 1.60
+        let mult: Double = standOn ? 1.0 : 0.86
+        let names = ["JAB", "DOUBLE JAB", "STAND JAB"]
+        let s = min(max(step, 1), 3)
+        let damage = [34.0, 36.0, 44.0][s - 1] * def.power * mult
+        let recovery = [0.17, 0.19, 0.24][s - 1]
+        return MoveSpec(
+            name: names[s - 1], startup: 0.10, active: 0.07, recovery: recovery,
+            damage: damage, hitstun: 0.40, blockstun: 0.22, range: reach,
+            guardDamage: 12, meterGain: 6, pushback: 0.18, knockdown: false
+        )
+    }
+
+    static func medium(def: FighterDef, standOn: Bool) -> MoveSpec {
+        let reach: Float = standOn ? 2.10 : 1.75
+        let mult: Double = standOn ? 1.0 : 0.9
+        return MoveSpec(
+            name: standOn ? "STAND HOOK" : "HEAVY PALM", startup: 0.17, active: 0.08, recovery: 0.27,
+            damage: 60 * def.power * mult, hitstun: 0.52, blockstun: 0.30, range: reach,
+            guardDamage: 22, meterGain: 10, pushback: 0.32, knockdown: false
+        )
+    }
+
+    static func heavy(def: FighterDef, standOn: Bool) -> MoveSpec {
+        let reach: Float = standOn ? 2.30 : 1.90
+        let mult: Double = standOn ? 1.0 : 0.92
+        return MoveSpec(
+            name: standOn ? "STAND SMASH" : "USER KNEE", startup: 0.24, active: 0.09, recovery: 0.38,
+            damage: 96 * def.power * mult, hitstun: 0.72, blockstun: 0.34, range: reach,
+            guardDamage: 36, meterGain: 14, pushback: 0.60, knockdown: true
+        )
+    }
+
+    /// Easy Beat finisher: the automatic heavy that ends the L-L-L chain.
+    static func flourish(def: FighterDef, standOn: Bool) -> MoveSpec {
+        let reach: Float = standOn ? 2.35 : 2.0
+        return MoveSpec(
+            name: "EASY BEAT", startup: 0.18, active: 0.10, recovery: 0.36,
+            damage: 128 * def.power, hitstun: 0.95, blockstun: 0.36, range: reach,
+            guardDamage: 48, meterGain: 18, pushback: 0.85, knockdown: true
+        )
+    }
+
+    static func barrage(def: FighterDef, standOn: Bool) -> MoveSpec {
+        MoveSpec(
+            name: standOn ? "STAND BARRAGE" : "RUSH FLURRY", startup: 0.12, active: 1.15, recovery: 0.24,
+            damage: 9 * def.power, hitstun: 0.20, blockstun: 0.14, range: standOn ? 2.25 : 1.85,
+            guardDamage: 4, meterGain: 2, pushback: 0.05, knockdown: false
+        )
+    }
+
+    static func hha(def: FighterDef, standOn: Bool) -> MoveSpec {
+        MoveSpec(
+            name: def.hhaName, startup: 0.32, active: 0.12, recovery: 0.50,
+            damage: 190 * def.power, hitstun: 1.1, blockstun: 0.44, range: standOn ? 2.7 : 2.2,
+            guardDamage: 70, meterGain: 0, pushback: 1.0, knockdown: true
+        )
+    }
+
+    static func gha(def: FighterDef, standOn: Bool) -> MoveSpec {
+        MoveSpec(
+            name: def.ghaName, startup: 0.42, active: 0.14, recovery: 0.62,
+            damage: 310 * def.power, hitstun: 1.3, blockstun: 0.5, range: standOn ? 3.2 : 2.6,
+            guardDamage: 120, meterGain: 0, pushback: 1.3, knockdown: true
+        )
+    }
+}
+
+// MARK: - Combat constants
 
 enum CombatRules {
-    // Boss
-    static let bossBaseHP: Double = 1600
-    static let bossArmorLayers: Int = 3
-    static let bossStrikeDamage: Double = 22
-    static let bossFlurryDamage: Double = 7
-    static let bossClashHit: Double = 26
-    static let bossStrikeRange: Float = 1.95
-    static let bossClashRange: Float = 2.7
-    static let bossStrikeTelegraph: Double = 0.95
+    // Health / guard / heart heat
+    static let maxHP: Double = 1000
+    static let maxGuard: Double = 100
+    static let guardRefillPerSecond: Double = 16
+    static let guardCrushStagger: Double = 1.4
+    static let guardCrushRecover: Double = 55
+    static let maxHeat: Double = 300
+    static let heatPerBar: Double = 100
+    static let hhaCost: Double = 100
+    static let ghaCost: Double = 200
+    static let flashCancelCost: Double = 100
+    static let maxBars: Int = 3
 
-    // Spirit power (SP)
-    static let maxSP: Double = 100
+    // Rounds
+    static let roundsToWin: Int = 2
+    static let roundTime: Double = 60
+    static let roundIntroTime: Double = 1.1
+    static let fightBannerTime: Double = 0.7
+    static let koSlowMoTime: Double = 1.2
+    static let koSlowMoScale: Double = 0.32
+    static let retiredBannerTime: Double = 1.25
 
-    // Stand on / off
-    static let standOnDamageMultiplier: Double = 1.4
-    static let standOffSpeedMultiplier: Double = 1.25
-    static let standOffGuardMultiplier: Double = 0.8
-    /// User Mode (Stand OFF) physical strike multiplier.
-    static let rippleStrikeMultiplier: Double = 2.2
-    static let rippleStrikeCooldown: Double = 0.38
+    // Movement / arena (side-view 2.5D: X = left/right, Z = sidestep depth)
+    static let arenaMinX: Float = -4.4
+    static let arenaMaxX: Float = 4.4
+    static let arenaMinZ: Float = -0.95
+    static let arenaMaxZ: Float = 0.95
+    static let startPlayer = SIMD3<Float>(-2.3, 0, 0.0)
+    static let startOpponent = SIMD3<Float>(2.3, 0, 0.0)
+    static let pushbox: Float = 0.92
+    static let sidestepSpeed: Float = 2.4
+    static let dashSpeed: Float = 9.5
 
-    // ORA barrage
-    static let oraTick: Double = 0.09
-    static let oraEngageRange: Float = 1.28
-    static let oraDashSpeed: Float = 8.0
-    static let spPerPunch: Double = 1.8
-    static let staggerDamageMultiplier: Double = 1.25
-    static let comboWindow: Double = 2.2
+    // Defence
+    static let dodgeDuration: Double = 0.30
+    static let dodgeInvuln: Double = 0.22
+    static let dodgeCooldown: Double = 0.55
+    static let stylishEvadeWindow: Double = 0.18
+    static let attackerSlowMoTime: Double = 0.5
+    static let attackerSlowMoScale: Double = 0.25
+    static let counterMultiplier: Double = 1.25
 
-    // Parry / clash
-    static let parryWindow: Double = 0.42
-    static let parryCooldown: Double = 0.3
-    static let parryRange: Float = 2.5
-    static let clashStagger: Double = 1.9
-    static let spPerParry: Double = 24
-    static let clashWinDamage: Double = 115
-    static let clashWinSP: Double = 20
+    // Combo / chain
+    static let comboWindow: Double = 1.1
+    static let chainWindow: Double = 0.34
+    static let inputBufferTime: Double = 0.16
+    static let barrageTick: Double = 0.085
+    static let barrageHoldToStart: Double = 0.30
 
-    // Clash QTE
-    static let clashDuration: Double = 6.0
-    static let clashMashPower: Double = 0.06
-    static let clashBossPull: Double = 0.05
-    static let clashTimeoutWinAdvantage: Double = 0.7
-
-    // Kits
-    static let armorOffDuration: Double = 6.0
-    static let armorOffSpeedMultiplier: Double = 1.32
-    static let emeraldBarrierDuration: Double = 6.5
-    static let emeraldBarrierRadius: Float = 1.05
-    static let starFingerRange: Float = 3.2
-    static let starFingerDamageMultiplier: Double = 1.9
-    static let dioRegenPerSecond: Double = 0.7
-    static let knifeVolleyHits: Int = 5
-    static let overwriteDamageMultiplier: Double = 1.6
-
-    // Boss patterns
-    static let bossRushSpeed: Float = 7.5
-    static let bossRushDamage: Double = 26
-    static let bossKnifeDamage: Double = 8
-    static let bossUltimateDamage: Double = 42
-    static let bossUltimateTelegraph: Double = 1.45
-    static let bossRushTelegraph: Double = 0.8
-    static let bossKnifeTelegraph: Double = 0.7
-
-    // Dodge
-    static let dodgeDuration: Double = 0.26
-    static let dodgeSpeed: Float = 8.5
-    static let dodgeCooldown: Double = 0.85
-    static let dodgeStaminaCost: Double = 0
-
-    // Time stop
-    static let timeStopCost: Double = 60
-    static let timeStopDuration: Double = 4.2
-    static let timeStopCooldown: Double = 7.0
-    static let timeStopDamageMultiplier: Double = 1.6
-
-    // Ultimate
-    static let ultimateCost: Double = 100
-    static let ultimateTick: Double = 0.085
-    static let synergyBonus: Double = 0.25
-
-    // Squad swap / tag assist
-    static let swapCooldown: Double = 1.2
-    static let tagAssistDamage: Double = 22
-    static let tagStatusDuration: Double = 3.5
-
-    // Arena bounds (X = left/right, Z = depth). Larger for the landscape arena.
-    static let arenaMinX: Float = -2.7
-    static let arenaMaxX: Float = 2.7
-    static let arenaMinZ: Float = -2.6
-    static let arenaMaxZ: Float = 1.7
-    // Start positions: fighters face each other with clear space between them.
-    static let startPlayer = SIMD3<Float>(-1.55, 0, 0.75)
-    static let startBoss = SIMD3<Float>(1.55, 0, -0.85)
+    // Hit-stop
+    static let hitStopLight: Double = 0.035
+    static let hitStopMedium: Double = 0.055
+    static let hitStopHeavy: Double = 0.085
 
     // Progression
     static let xpPerLevel: Int = 1000
-    static let maxTeamSize: Int = 3
 }
 
-// MARK: - Manga SFX callouts
+// MARK: - Callouts
 
 enum CalloutStyle: String, Codable {
+    case roundStart
+    case fight
+    case counter
+    case guardCrush
+    case hha
+    case gha
+    case retired
+    case combo
     case ora
     case muda
-    case menacing
-    case clash
-    case timeStop
-    case ultimate
     case hit
     case status
+    case system
 }
 
 struct SFXCallout: Identifiable, Equatable {
@@ -365,31 +311,39 @@ struct SFXCallout: Identifiable, Equatable {
     let isLarge: Bool
     let seed: Int
 
-    /// Screen position in unit coordinates. Large callouts sit in the middle,
-    /// small ones scatter around the arena so they stay clear of the HUD.
-    var xFraction: CGFloat { isLarge ? 0.5 : 0.24 + CGFloat(seed % 53) / 100.0 }
-    var yFraction: CGFloat { isLarge ? 0.40 : 0.28 + CGFloat((seed / 53) % 22) / 100.0 }
+    var xFraction: CGFloat { isLarge ? 0.5 : 0.30 + CGFloat(seed % 40) / 100.0 }
+    var yFraction: CGFloat { isLarge ? 0.38 : 0.26 + CGFloat((seed / 41) % 22) / 100.0 }
 }
 
 extension CalloutStyle {
     var gradientColors: [Color] {
         switch self {
+        case .roundStart:
+            return [Color.white, Color(red: 1.0, green: 0.85, blue: 0.35)]
+        case .fight:
+            return [Color(red: 1.0, green: 0.95, blue: 0.55), Color(red: 1.0, green: 0.30, blue: 0.15)]
+        case .counter:
+            return [Color(red: 1.0, green: 0.95, blue: 0.4), Color(red: 1.0, green: 0.25, blue: 0.3)]
+        case .guardCrush:
+            return [Color(red: 0.7, green: 1.0, blue: 1.0), Color(red: 0.25, green: 0.6, blue: 1.0)]
+        case .hha:
+            return [Color(red: 1.0, green: 0.9, blue: 0.4), Color(red: 1.0, green: 0.4, blue: 0.2)]
+        case .gha:
+            return [Color.white, Color(red: 1.0, green: 0.95, blue: 0.4), Color(red: 1.0, green: 0.25, blue: 0.5)]
+        case .retired:
+            return [Color(red: 1.0, green: 0.95, blue: 0.9), Color(red: 1.0, green: 0.35, blue: 0.25)]
+        case .combo:
+            return [Color(red: 1.0, green: 0.92, blue: 0.45), Color(red: 1.0, green: 0.45, blue: 0.15)]
         case .ora:
-            return [Color(red: 1.0, green: 0.9, blue: 0.35), Color(red: 1.0, green: 0.45, blue: 0.15)]
+            return [Color(red: 1.0, green: 0.92, blue: 0.5), Color(red: 1.0, green: 0.45, blue: 0.15)]
         case .muda:
-            return [Color(red: 1.0, green: 0.35, blue: 0.5), Color(red: 0.6, green: 0.1, blue: 0.5)]
-        case .menacing:
-            return [Color(red: 0.78, green: 0.62, blue: 1.0), Color(red: 0.45, green: 0.25, blue: 0.95)]
-        case .clash:
-            return [Color.white, Color(red: 1.0, green: 0.85, blue: 0.3)]
-        case .timeStop:
-            return [Color(red: 0.7, green: 0.95, blue: 1.0), Color(red: 0.3, green: 0.45, blue: 1.0)]
-        case .ultimate:
-            return [Color(red: 1.0, green: 0.95, blue: 0.6), Color(red: 1.0, green: 0.3, blue: 0.5), Color(red: 1.0, green: 0.9, blue: 0.4)]
+            return [Color(red: 1.0, green: 0.4, blue: 0.55), Color(red: 0.65, green: 0.1, blue: 0.5)]
+        case .hit:
+            return [Color.white, Color(red: 1.0, green: 0.35, blue: 0.35)]
         case .status:
             return [Color(red: 0.7, green: 1.0, blue: 0.5), Color(red: 0.3, green: 0.85, blue: 0.55)]
-        case .hit:
-            return [Color(red: 1.0, green: 0.5, blue: 0.5), Color(red: 0.9, green: 0.1, blue: 0.2)]
+        case .system:
+            return [Color.white, Color(red: 0.65, green: 0.8, blue: 1.0)]
         }
     }
 }
