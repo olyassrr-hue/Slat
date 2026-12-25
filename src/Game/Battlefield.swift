@@ -524,7 +524,7 @@ enum FighterAnim: Equatable {
     case heavy
     case flourish
     case barrage
-    case guard
+    case block
     case guardCrush
     case hitstun
     case ko
@@ -745,7 +745,7 @@ final class FighterRig {
             animDuration = duration
         } else {
             switch next {
-            case .idle, .barrage, .guard, .guardCrush, .ko, .victory:
+            case .idle, .barrage, .block, .guardCrush, .ko, .victory:
                 animDuration = 0
             case .dash, .sidestep:
                 animDuration = 0.26
@@ -889,7 +889,7 @@ final class FighterRig {
             eul.y = vib * 0.24
             eul.z = vib2 * 0.05
             scl.z = 1.0 + 0.04 * abs(vib)
-        case .guard:
+        case .block:
             pos.z = 0.10 + sin(t * 2.2) * 0.012
             pos.y = -0.02 + breath
             eul.x = 0.10
@@ -956,7 +956,7 @@ final class FighterRig {
             case .barrage:
                 let b = sin(t * 46.0)
                 if b > 0 { rx = 1.35 + b * 0.2; lx = 0.6 } else { lx = 1.35 - b * 0.2; rx = 0.6 }
-            case .guard:
+            case .block:
                 lx = 0.95; rx = 0.95; lz = 0.15; rz = -0.15
             case .guardCrush:
                 lx = 0.5; rx = 0.5; lz = -0.75; rz = 0.75
@@ -997,7 +997,7 @@ final class FighterRig {
             sp.x = standBaseX - 0.42 * strike
             sp.y = 0.22 + 0.28 * strike
             se = SIMD3<Float>(-0.15 - 0.12 * strike, 0.38 * twistSign * strike, 0)
-        case .guard:
+        case .block:
             sp = SIMD3<Float>(0.18, 0.20 + sin(t * 2.0) * 0.03, -0.12)
             se = SIMD3<Float>(0.05, 0.05, 0)
         case .guardCrush, .hitstun:
