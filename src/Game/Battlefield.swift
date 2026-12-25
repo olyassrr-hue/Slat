@@ -575,7 +575,7 @@ final class FighterRig {
         shadowMat.isDoubleSided = true
         shadowGeo.materials = [shadowMat]
         let shadow = SCNNode(geometry: shadowGeo)
-        shadow.eulerAngles = SCNVector3(-.pi / 2, 0, 0)
+        shadow.eulerAngles = SCNVector3(-Float.pi / 2, 0, 0)
         shadow.position = SCNVector3(0, 0.018, 0)
         shadow.renderingOrder = -10
         self.shadowNode = shadow
@@ -753,7 +753,7 @@ final class FighterRig {
         body.position = SCNVector3Zero
         body.eulerAngles = SCNVector3Zero
         standPivot.isHidden = false
-        standPivot.scale = SCNVector3(repeating: 1.1)
+        standPivot.scale = SCNVector3(1.1, 1.1, 1.1)
         ringNode.opacity = 1
     }
 
@@ -982,7 +982,6 @@ final class Battlefield {
         camera.zNear = 0.1
         camera.zFar = 120
         camera.wantsHDR = false
-        camera.zFocal = 1.0
         cameraNode.camera = camera
         cameraNode.name = "battleCamera"
 
@@ -1037,7 +1036,7 @@ final class Battlefield {
         let floorGeo = SCNPlane(width: 24, height: 24)
         floorGeo.materials = [floorMaterial]
         let floor = SCNNode(geometry: floorGeo)
-        floor.eulerAngles = SCNVector3(-.pi / 2, 0, 0)
+        floor.eulerAngles = SCNVector3(-Float.pi / 2, 0, 0)
         floor.position = SCNVector3(0, -0.02, -2)
         scene.rootNode.addChildNode(floor)
 
@@ -1533,7 +1532,7 @@ final class Battlefield {
         let node = SCNNode(geometry: torus)
         node.position = position
         node.renderingOrder = 35
-        node.scale = SCNVector3(repeating: 0.4 * scale)
+        node.scale = SCNVector3(0.4 * scale, 0.4 * scale, 0.4 * scale)
         scene.rootNode.addChildNode(node)
         let grow = SCNAction.scale(to: 2.1 * CGFloat(scale), duration: 0.28)
         let fade = SCNAction.fadeOut(duration: 0.28)
