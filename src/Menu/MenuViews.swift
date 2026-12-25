@@ -66,8 +66,10 @@ struct MenuScaffold<Content: View>: View {
                     VStack(spacing: 12) {
                         content()
                     }
+                    .frame(maxWidth: 720)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 28)
+                    .frame(maxWidth: .infinity)
                 }
             }
         }
@@ -199,7 +201,7 @@ struct MainMenuView: View {
                     }
                     .padding(.top, 26)
 
-                    Text("3D STAND ACTION RPG · 9:16 · PARTS 1-6")
+                    Text("3D STAND ACTION RPG · LANDSCAPE · PARTS 1-6")
                         .font(.system(size: 9, weight: .black, design: .rounded))
                         .tracking(1.8)
                         .foregroundStyle(.white.opacity(0.75))

@@ -1,13 +1,31 @@
 import SwiftUI
 
-// MARK: - Battle HUD (9:16 portrait)
+// MARK: - Battle HUD (landscape)
 
 struct HUDView: View {
     @ObservedObject var controller: GameController
 
+    /// Safe-area insets of the key window. Used because the HUD ignores safe area for full-screen overlays.
+    private var windowInsets: UIEdgeInsets {
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            if let window = windowScene.windows.first(where: { $0.isKeyWindow }) ?? windowScene.windows.first {
+                return window.safeAreaInsets
+            }
+        }
+        return .zero
+    }
+
     var body: some View {
         GeometryReader { proxy in
-            let insets = proxy.safeAreaInsets
+            let raw = proxy.safeAreaInsets
+            let win = windowInsets
+            let insets = EdgeInsets(
+                top: max(raw.top, win.top),
+                leading: max(raw.leading, win.left),
+                bottom: max(raw.bottom, win.bottom),
+                trailing: max(raw.trailing, win.right)
+            )
             ZStack {
                 // Hurt vignette
                 if controller.hurtFlash > 0.01 {
@@ -44,14 +62,18 @@ struct HUDView: View {
                 CalloutLayer(callouts: controller.callouts)
                     .allowsHitTesting(false)
 
-                // Top: player panel, combo, quest, boss bar
+                // Top: player panel, combo, quest, boss bar (centred column for landscape)
                 VStack(spacing: 6) {
                     topRow
+                        .frame(maxWidth: 720)
                     bossBar
+                        .frame(maxWidth: 720)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 10)
-                .padding(.top, max(insets.top, 12) + 4)
+                .frame(maxWidth: .infinity)
+                .padding(.leading, max(insets.leading, 10) + 4)
+                .padding(.trailing, max(insets.trailing, 10) + 4)
+                .padding(.top, max(insets.top, 8) + 2)
 
                 // Center banner (READY?, PHASE 2, ...)
                 if controller.phase == .fighting, let title = controller.bannerTitle, !controller.clashActive {
@@ -75,9 +97,12 @@ struct HUDView: View {
                     VStack {
                         Spacer()
                         DialogueBox(line: line)
-                            .padding(.horizontal, 14)
-                            .padding(.bottom, max(insets.bottom, 10) + 158)
+                            .frame(maxWidth: 560)
+                            .padding(.leading, max(insets.leading, 10) + 14)
+                            .padding(.trailing, max(insets.trailing, 10) + 14)
+                            .padding(.bottom, max(insets.bottom, 8) + 142)
                     }
+                    .frame(maxWidth: .infinity)
                     .transition(.opacity)
                     .allowsHitTesting(false)
                 }
@@ -87,8 +112,9 @@ struct HUDView: View {
                     VStack {
                         Spacer()
                         bottomControls
-                            .padding(.horizontal, 10)
-                            .padding(.bottom, max(insets.bottom, 10) + 4)
+                            .padding(.leading, max(insets.leading, 10) + 4)
+                            .padding(.trailing, max(insets.trailing, 10) + 4)
+                            .padding(.bottom, max(insets.bottom, 8) + 2)
                     }
                 }
 
@@ -533,9 +559,9 @@ struct ClashOverlay: View {
                     }
                     .foregroundStyle(.black)
                 }
-                .frame(width: 96, height: 96)
+                .frame(width: 88, height: 88)
                 .shadow(color: .orange.opacity(0.8), radius: 16)
-                .padding(.bottom, 34)
+                .padding(.bottom, 12)
             }
             .padding(.vertical, 10)
         }
@@ -562,9 +588,10 @@ struct ResultOverlay: View {
             )
             .ignoresSafeArea()
 
-            VStack(spacing: 12) {
+            ScrollView(showsIndicators: false) {
+            VStack(spacing: 10) {
                 Text(isVictory ? "VICTORY" : "DEFEAT")
-                    .font(.system(size: 58, weight: .black, design: .rounded))
+                    .font(.system(size: 46, weight: .black, design: .rounded))
                     .italic()
                     .foregroundStyle(LinearGradient(
                         colors: isVictory
@@ -666,6 +693,8 @@ struct ResultOverlay: View {
                 .padding(.top, 4)
             }
             .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            }
         }
     }
 }
@@ -678,9 +707,10 @@ struct PauseOverlay: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.78).ignoresSafeArea()
-            VStack(spacing: 14) {
+            ScrollView(showsIndicators: false) {
+            VStack(spacing: 12) {
                 Text("PAUSED")
-                    .font(.system(size: 44, weight: .black, design: .rounded))
+                    .font(.system(size: 38, weight: .black, design: .rounded))
                     .italic()
                     .foregroundStyle(LinearGradient(colors: [Color(red: 1.0, green: 0.92, blue: 0.4), Color(red: 1.0, green: 0.45, blue: 0.2)], startPoint: .top, endPoint: .bottom))
                 Text("\(controller.stage.partLabel) · \(controller.stage.location)")
@@ -708,6 +738,8 @@ struct PauseOverlay: View {
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.1), lineWidth: 1))
             }
             .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            }
         }
     }
 

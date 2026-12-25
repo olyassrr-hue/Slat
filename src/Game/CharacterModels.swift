@@ -5,7 +5,7 @@ import simd
 
 // MARK: - Model catalog
 
-/// Describes one bundled GLB model: file name, world height in scene units and a facing correction.
+/// Describes one bundled GLB model: exact file name, world height in scene units and a facing correction.
 struct ModelSpec {
     let file: String
     let height: Float
@@ -18,30 +18,82 @@ struct ModelSpec {
     }
 }
 
-/// Maps character keys to the real 3D models bundled at the repository root.
-/// Every lookup returns `nil` when the file is missing, so the game falls back to procedural art.
+/// One character entry: the exact fighter file and the exact Stand file (nil when no file exists).
+struct CharacterModelEntry {
+    let characterID: String
+    let displayName: String
+    let fighter: ModelSpec?
+    let stand: ModelSpec?
+}
+
+/// Explicit character ID -> GLB filename table. Filenames are copied exactly from `ls *.glb`
+/// at the repository root. Lookups are case-sensitive and exact: there is no fuzzy matching
+/// and no character ever borrows another character's model.
 enum ModelCatalog {
-    static let userModels: [String: ModelSpec] = [
-        "jotaro": ModelSpec("jotaro_kujo_-_idle_-_unity.glb", height: 1.92),
-        "polnareff": ModelSpec("jean_pierre_polnareff.glb", height: 1.95),
-        "kakyoin": ModelSpec("kakyoin.glb", height: 1.86),
-        "dio": ModelSpec("dio_brando_pb_part_1jjba.glb", height: 1.96),
-        "dio_over_heaven": ModelSpec("dio_over_heaven__eyes_of_heaven_model.glb", height: 2.04)
+    static let jotaro = CharacterModelEntry(
+        characterID: "jotaro", displayName: "Jotaro Kujo",
+        fighter: ModelSpec("jotaro_kujo_-_idle_-_unity.glb", height: 1.92),
+        stand: ModelSpec("star_platinum.glb", height: 2.18)
+    )
+    static let polnareff = CharacterModelEntry(
+        characterID: "polnareff", displayName: "Jean Pierre Polnareff",
+        fighter: ModelSpec("jean_pierre_polnareff.glb", height: 1.95),
+        stand: ModelSpec("silver_chariot.glb", height: 2.12)
+    )
+    static let kakyoin = CharacterModelEntry(
+        characterID: "kakyoin", displayName: "Noriaki Kakyoin",
+        fighter: ModelSpec("kakyoin.glb", height: 1.86),
+        stand: ModelSpec("hierophant_green.glb", height: 2.02)
+    )
+    /// Vampire DIO has no Stand GLB; his The World ghost stays procedural.
+    static let vampireDIO = CharacterModelEntry(
+        characterID: "dio", displayName: "Vampire DIO",
+        fighter: ModelSpec("dio_brando_pb_part_1jjba.glb", height: 1.96),
+        stand: nil
+    )
+    static let dioOverHeaven = CharacterModelEntry(
+        characterID: "dio_over_heaven", displayName: "DIO Over Heaven",
+        fighter: ModelSpec("dio_over_heaven__eyes_of_heaven_model.glb", height: 2.04),
+        stand: ModelSpec("the_world_over_heaven__eyes_of_heaven_model.glb", height: 2.20)
+    )
+
+    /// Character IDs used by playable units (`SquadUnit.rigKey`).
+    static let characters: [String: CharacterModelEntry] = [
+        "jotaro": jotaro,
+        "polnareff": polnareff,
+        "kakyoin": kakyoin,
+        "dio": vampireDIO,
+        "dio_over_heaven": dioOverHeaven
     ]
 
-    static let standModels: [String: ModelSpec] = [
-        "jotaro": ModelSpec("star_platinum.glb", height: 2.18),
-        "polnareff": ModelSpec("silver_chariot.glb", height: 2.12),
-        "kakyoin": ModelSpec("hierophant_green.glb", height: 2.02),
-        "dio_over_heaven": ModelSpec("the_world_over_heaven__eyes_of_heaven_model.glb", height: 2.20)
+    /// Boss IDs. `boss_dio` = Vampire DIO, `boss_dio_over_heaven` = DIO Over Heaven.
+    static let bosses: [String: CharacterModelEntry] = [
+        "boss_dio": vampireDIO,
+        "boss_dio_over_heaven": dioOverHeaven
     ]
+
+    /// Returns the explicit boss model entry for a stage. Returns nil for stages that have no
+    /// GLB in the chart (they use the procedural boss only, never another character's model).
+    static func bossEntry(forStageID stageID: String, mode: GameMode) -> CharacterModelEntry? {
+        if mode == .raid || mode == .duel || mode == .tower || mode == .dungeon {
+            return bosses["boss_dio_over_heaven"]
+        }
+        if stageID == "part1" || stageID == "part3" {
+            return bosses["boss_dio"]
+        }
+        return nil
+    }
+
+    static func character(for key: String) -> CharacterModelEntry? {
+        characters[key] ?? bosses[key]
+    }
 
     static func userModel(for key: String) -> ModelSpec? {
-        userModels[key]
+        character(for: key)?.fighter
     }
 
     static func standModel(for key: String) -> ModelSpec? {
-        standModels[key]
+        character(for: key)?.stand
     }
 }
 
@@ -63,13 +115,51 @@ enum GLBLoader {
         let images: [[String: Any]]
     }
 
-    /// Loads and normalizes one model. Returns `nil` when the file is missing or unreadable.
-    static func load(_ spec: ModelSpec) -> SCNNode? {
-        let ns = spec.file as NSString
+    /// Finds the exact, case-sensitive file in `Bundle.main`. No fuzzy matching.
+    static func bundleURL(forExactFile file: String) -> URL? {
+        let ns = file as NSString
         let name = ns.deletingPathExtension
         let ext = ns.pathExtension
-        guard let url = Bundle.main.url(forResource: name, withExtension: ext) else { return nil }
-        return load(url: url, targetHeight: spec.height, forwardYaw: spec.yaw)
+        if let url = Bundle.main.url(forResource: name, withExtension: ext),
+           url.lastPathComponent == file {
+            return url
+        }
+        if let direct = Bundle.main.resourceURL?.appendingPathComponent(file),
+           FileManager.default.fileExists(atPath: direct.path) {
+            return direct
+        }
+        return nil
+    }
+
+    /// Loads one model with explicit diagnostics. Prints character ID, filename, bundle lookup and parse result.
+    static func loadDetailed(_ spec: ModelSpec, characterID: String, role: String) -> SCNNode? {
+        guard let url = bundleURL(forExactFile: spec.file) else {
+            print("[ModelLoad] characterID=\(characterID) role=\(role) file=\(spec.file) bundleFound=NO error=file not found in Bundle.main")
+            return nil
+        }
+        print("[ModelLoad] characterID=\(characterID) role=\(role) file=\(spec.file) bundleFound=YES path=\(url.lastPathComponent)")
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            print("[ModelLoad] characterID=\(characterID) role=\(role) file=\(spec.file) error=read failed: \(error.localizedDescription)")
+            return nil
+        }
+        guard let doc = parse(data) else {
+            print("[ModelLoad] characterID=\(characterID) role=\(role) file=\(spec.file) error=GLB parse failed (size=\(data.count) bytes)")
+            return nil
+        }
+        guard let node = build(doc: doc, targetHeight: spec.height, forwardYaw: spec.yaw) else {
+            print("[ModelLoad] characterID=\(characterID) role=\(role) file=\(spec.file) error=GLB build produced no geometry")
+            return nil
+        }
+        print("[ModelLoad] characterID=\(characterID) role=\(role) file=\(spec.file) parse=OK")
+        return node
+    }
+
+    /// Loads and normalizes one model. Returns `nil` when the file is missing or unreadable.
+    static func load(_ spec: ModelSpec, characterID: String = "?", role: String = "model") -> SCNNode? {
+        loadDetailed(spec, characterID: characterID, role: role)
     }
 
     static func load(url: URL, targetHeight: Float, forwardYaw: Float) -> SCNNode? {
@@ -513,24 +603,40 @@ enum GLBLoader {
 // MARK: - Model cache
 
 /// Caches parsed model templates so switching fighters and respawning bosses stays instant.
+/// Each cache key contains the role, character ID and exact filename, so models never mix.
 enum ModelCache {
     private static var templates: [String: SCNNode] = [:]
 
-    static func node(userKey: String) -> SCNNode? {
-        guard let spec = ModelCatalog.userModel(for: userKey) else { return nil }
-        return instance(spec: spec, cacheKey: "user:\(userKey)")
+    static func node(userKey: String, role: String = "fighter") -> SCNNode? {
+        guard let entry = ModelCatalog.character(for: userKey) else {
+            print("[ModelCache] characterID=\(userKey) role=\(role) error=unknown character ID (no GLB mapping); procedural fallback only")
+            return nil
+        }
+        guard let spec = entry.fighter else {
+            print("[ModelCache] characterID=\(userKey) role=\(role) error=no fighter GLB for this character; procedural fallback only")
+            return nil
+        }
+        return instance(spec: spec, cacheKey: "\(role):\(entry.characterID):\(spec.file)", characterID: entry.characterID, role: role)
     }
 
-    static func node(standKey: String) -> SCNNode? {
-        guard let spec = ModelCatalog.standModel(for: standKey) else { return nil }
-        return instance(spec: spec, cacheKey: "stand:\(standKey)")
+    static func node(standKey: String, role: String = "stand") -> SCNNode? {
+        guard let entry = ModelCatalog.character(for: standKey) else {
+            print("[ModelCache] characterID=\(standKey) role=\(role) error=unknown character ID (no Stand GLB mapping); procedural Stand only")
+            return nil
+        }
+        guard let spec = entry.stand else {
+            print("[ModelCache] characterID=\(standKey) role=\(role) bundleFound=N/A error=no Stand GLB for this character (procedural Stand only)")
+            return nil
+        }
+        return instance(spec: spec, cacheKey: "\(role):\(entry.characterID):\(spec.file)", characterID: entry.characterID, role: role)
     }
 
-    private static func instance(spec: ModelSpec, cacheKey: String) -> SCNNode? {
+    private static func instance(spec: ModelSpec, cacheKey: String, characterID: String, role: String) -> SCNNode? {
         if let template = templates[cacheKey] {
+            print("[ModelCache] characterID=\(characterID) role=\(role) file=\(spec.file) cache=HIT")
             return template.clone()
         }
-        guard let loaded = GLBLoader.load(spec) else { return nil }
+        guard let loaded = GLBLoader.loadDetailed(spec, characterID: characterID, role: role) else { return nil }
         templates[cacheKey] = loaded
         return loaded.clone()
     }

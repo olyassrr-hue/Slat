@@ -331,13 +331,14 @@ enum CombatRules {
     static let tagAssistDamage: Double = 22
     static let tagStatusDuration: Double = 3.5
 
-    // Arena bounds (X = left/right, Z = depth)
-    static let arenaMinX: Float = -1.6
-    static let arenaMaxX: Float = 1.6
-    static let arenaMinZ: Float = -1.55
-    static let arenaMaxZ: Float = 0.9
-    static let startPlayer = SIMD3<Float>(-0.65, 0, 0.8)
-    static let startBoss = SIMD3<Float>(0.65, 0, -0.85)
+    // Arena bounds (X = left/right, Z = depth). Larger for the landscape arena.
+    static let arenaMinX: Float = -2.7
+    static let arenaMaxX: Float = 2.7
+    static let arenaMinZ: Float = -2.6
+    static let arenaMaxZ: Float = 1.7
+    // Start positions: fighters face each other with clear space between them.
+    static let startPlayer = SIMD3<Float>(-1.55, 0, 0.75)
+    static let startBoss = SIMD3<Float>(1.55, 0, -0.85)
 
     // Progression
     static let xpPerLevel: Int = 1000
