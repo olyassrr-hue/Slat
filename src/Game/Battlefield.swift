@@ -513,6 +513,27 @@ enum CameraMode {
 }
 
 
+// MARK: - Fighter animation states
+
+enum FighterAnim: Equatable {
+    case idle
+    case walk
+    case dash
+    case sidestep
+    case light
+    case medium
+    case heavy
+    case flourish
+    case barrage
+    case block
+    case guardCrush
+    case hitstun
+    case ko
+    case victory
+    case hha
+    case gha
+}
+
 // MARK: - Skeleton runtime (applies poses to the auto-generated bones)
 
 /// Applies `FighterPose` values to the skeleton bones of one loaded model.
