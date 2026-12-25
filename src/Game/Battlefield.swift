@@ -636,15 +636,18 @@ final class FighterRig {
 
         modelNode?.removeFromParentNode()
         modelNode = nil
-        if userKey != "boss", let node = ModelCache.node(userKey: userKey) {
+        if userKey != "boss", let node = ModelCache.node(userKey: userKey, role: "fighter") {
             body.addChildNode(node)
             modelNode = node
+            print("[FighterRig] userKey=\(userKey) fighterModel=GLB")
+        } else {
+            print("[FighterRig] userKey=\(userKey) fighterModel=PROCEDURAL (no GLB loaded)")
         }
 
         standModel?.removeFromParentNode()
         standModel = nil
         standMaterials = []
-        if let key = standKey, let node = ModelCache.node(standKey: key) {
+        if let key = standKey, let node = ModelCache.node(standKey: key, role: "stand") {
             node.enumerateHierarchy { n, _ in
                 guard let geometry = n.geometry else { return }
                 for m in geometry.materials {
@@ -653,6 +656,9 @@ final class FighterRig {
             }
             standPivot.addChildNode(node)
             standModel = node
+            print("[FighterRig] standKey=\(key) standModel=GLB")
+        } else {
+            print("[FighterRig] standKey=\(standKey ?? "" ) standModel=PROCEDURAL (no GLB file for this Stand)")
         }
 
         rebuildProcedural()
@@ -974,8 +980,8 @@ final class Battlefield {
         let skin = UIColor(red: 0.96, green: 0.80, blue: 0.68, alpha: 1)
         scene = SCNScene()
         scene.background.contents = UIColor(red: 0.02, green: 0.02, blue: 0.06, alpha: 1)
-        scene.fogStartDistance = 12
-        scene.fogEndDistance = 30
+        scene.fogStartDistance = 18
+        scene.fogEndDistance = 44
         scene.fogColor = UIColor(red: 0.04, green: 0.03, blue: 0.12, alpha: 1)
 
         camera.fieldOfView = 44
@@ -1032,30 +1038,30 @@ final class Battlefield {
     private func buildArena() {
         let lib = MaterialLibrary.shared
 
-        // Textured stone floor with a soft vignette.
-        let floorGeo = SCNPlane(width: 24, height: 24)
+        // Textured stone floor with a soft vignette (bigger arena for landscape play).
+        let floorGeo = SCNPlane(width: 36, height: 36)
         floorGeo.materials = [floorMaterial]
         let floor = SCNNode(geometry: floorGeo)
         floor.eulerAngles = SCNVector3(-Float.pi / 2, 0, 0)
         floor.position = SCNVector3(0, -0.02, -2)
         scene.rootNode.addChildNode(floor)
 
-        let discGeo = SCNCylinder(radius: 2.55, height: 0.05)
+        let discGeo = SCNCylinder(radius: 4.0, height: 0.05)
         discGeo.materials = [discMaterial]
         let disc = SCNNode(geometry: discGeo)
-        disc.position = SCNVector3(0, 0.01, -0.35)
+        disc.position = SCNVector3(0, 0.01, -0.45)
         scene.rootNode.addChildNode(disc)
 
-        let ringGeo = SCNTorus(ringRadius: 2.55, pipeRadius: 0.035)
+        let ringGeo = SCNTorus(ringRadius: 4.0, pipeRadius: 0.04)
         ringGeo.materials = [ringMaterial]
         let ring = SCNNode(geometry: ringGeo)
-        ring.position = SCNVector3(0, 0.06, -0.35)
+        ring.position = SCNVector3(0, 0.06, -0.45)
         scene.rootNode.addChildNode(ring)
 
-        let innerRingGeo = SCNTorus(ringRadius: 1.6, pipeRadius: 0.018)
+        let innerRingGeo = SCNTorus(ringRadius: 2.55, pipeRadius: 0.02)
         innerRingGeo.materials = [innerRingMaterial]
         let innerRing = SCNNode(geometry: innerRingGeo)
-        innerRing.position = SCNVector3(0, 0.06, -0.35)
+        innerRing.position = SCNVector3(0, 0.06, -0.45)
         scene.rootNode.addChildNode(innerRing)
 
         // Arena pillars with glow strips
@@ -1063,7 +1069,7 @@ final class Battlefield {
         pillarGeo.materials = [lib.constant(UIColor(red: 0.09, green: 0.08, blue: 0.2, alpha: 1))]
         let glowGeo = SCNBox(width: 0.06, height: 2.6, length: 0.06, chamferRadius: 0.02)
         glowGeo.materials = [glowMaterial]
-        let pillarSpots: [(Float, Float)] = [(-3.1, -1.6), (3.1, -1.6), (-2.9, -4.4), (2.9, -4.4)]
+        let pillarSpots: [(Float, Float)] = [(-5.0, -2.3), (5.0, -2.3), (-4.7, -5.6), (4.7, -5.6)]
         for spot in pillarSpots {
             let pillar = SCNNode(geometry: pillarGeo)
             pillar.position = SCNVector3(spot.0, 1.8, spot.1)
@@ -1078,7 +1084,7 @@ final class Battlefield {
         towerGeo.materials = [lib.constant(UIColor(red: 0.05, green: 0.05, blue: 0.13, alpha: 1))]
         let windowGeo = SCNBox(width: 0.18, height: 5.0, length: 0.06, chamferRadius: 0.02)
         windowGeo.materials = [windowMaterial]
-        let towers: [(Float, Float, Float)] = [(-3.4, -7.5, 7.5), (-1.5, -9.5, 9.0), (1.3, -10.0, 8.0), (3.6, -8.0, 7.0)]
+        let towers: [(Float, Float, Float)] = [(-6.2, -9.5, 8.0), (-2.8, -12.0, 9.0), (2.4, -12.5, 8.0), (6.4, -10.0, 7.0)]
         for towerSpot in towers {
             let tower = SCNNode(geometry: towerGeo)
             tower.position = SCNVector3(towerSpot.0, 3.5, towerSpot.1)
@@ -1090,17 +1096,17 @@ final class Battlefield {
         }
 
         // Golden halo behind the boss
-        let haloGeo = SCNTorus(ringRadius: 1.9, pipeRadius: 0.05)
+        let haloGeo = SCNTorus(ringRadius: 2.8, pipeRadius: 0.055)
         haloGeo.materials = [haloMaterial]
         let halo = SCNNode(geometry: haloGeo)
-        halo.position = SCNVector3(0, 3.0, -6.2)
+        halo.position = SCNVector3(0, 3.4, -8.2)
         halo.eulerAngles = SCNVector3(1.2, 0, 0)
         scene.rootNode.addChildNode(halo)
 
         // Breakable stage props
         let crateGeo = SCNBox(width: 0.4, height: 0.4, length: 0.4, chamferRadius: 0.04)
         crateGeo.materials = [lib.cel(UIColor(red: 0.32, green: 0.28, blue: 0.52, alpha: 1))]
-        let crateSpots: [(Float, Float)] = [(-2.15, 0.4), (2.15, 0.4), (-2.25, -1.9), (2.25, -1.9), (-1.5, 0.65), (1.5, 0.65)]
+        let crateSpots: [(Float, Float)] = [(-3.5, 0.9), (3.5, 0.9), (-3.6, -2.6), (3.6, -2.6), (-2.2, 1.4), (2.2, 1.4)]
         for spot in crateSpots {
             let crate = SCNNode(geometry: crateGeo)
             crate.position = SCNVector3(spot.0, 0.2, spot.1)
@@ -1119,10 +1125,10 @@ final class Battlefield {
         keyLight.shadowColor = UIColor(white: 0, alpha: 0.62)
         keyLight.shadowMapSize = CGSize(width: 2048, height: 2048)
         keyLight.shadowSampleCount = 8
-        keyLight.orthographicScale = 6
+        keyLight.orthographicScale = 9
         keyLight.automaticallyAdjustsShadowProjection = false
         keyLight.zNear = 0.5
-        keyLight.zFar = 32
+        keyLight.zFar = 42
         let keyNode = SCNNode()
         keyNode.light = keyLight
         keyNode.position = SCNVector3(4.0, 8.0, 6.0)
@@ -1175,9 +1181,9 @@ final class Battlefield {
             geo.materials = [mat]
             let node = SCNNode(geometry: geo)
             node.position = SCNVector3(
-                Float.random(in: -3.4...3.4),
-                Float.random(in: 0.2...3.4),
-                Float.random(in: -5.0...1.6)
+                Float.random(in: -5.2...5.2),
+                Float.random(in: 0.2...4.0),
+                Float.random(in: -6.5...2.4)
             )
             node.constraints = [SCNBillboardConstraint()]
             node.renderingOrder = 20
@@ -1199,9 +1205,9 @@ final class Battlefield {
         let toBoss = bossPos - playerPos
         let dir = simd_normalize(toBoss)
         let right = simd_normalize(simd_cross(SIMD3<Float>(0, 1, 0), dir))
-        camPos = playerPos - dir * 3.55 + right * 0.95 + SIMD3<Float>(0, 1.72, 0)
-        camLook = midpoint + SIMD3<Float>(0, 1.18, 0)
-        camFov = 45
+        camPos = playerPos - dir * 4.6 + right * 1.15 + SIMD3<Float>(0, 1.95, 0)
+        camLook = midpoint + SIMD3<Float>(0, 1.15, 0)
+        camFov = 46
         cameraNode.simdPosition = camPos
         cameraNode.look(at: SCNVector3(camLook.x, camLook.y, camLook.z))
         camera.fieldOfView = CGFloat(camFov)
@@ -1273,20 +1279,12 @@ final class Battlefield {
     }
 
     private func configureBoss(for spec: StageSpec) {
-        let usesOverHeaven = (spec.mode == .raid || spec.mode == .duel || spec.mode == .tower || spec.mode == .dungeon)
-        let usesVampire = (spec.id == "part1" || spec.id == "part3")
-        let key: String
-        let standKey: String?
-        if usesOverHeaven {
-            key = "dio_over_heaven"
-            standKey = "dio_over_heaven"
-        } else if usesVampire {
-            key = "dio"
-            standKey = nil
-        } else {
-            key = "boss"
-            standKey = nil
-        }
+        // Exact boss ID -> character ID mapping from ModelCatalog. Stages without a matching
+        // GLB use the procedural boss only; no other character's model is borrowed.
+        let entry = ModelCatalog.bossEntry(forStageID: spec.id, mode: spec.mode)
+        let key = entry?.characterID ?? "boss"
+        let standKey: String? = (entry?.stand != nil) ? entry?.characterID : nil
+        print("[Battlefield] configureBoss stage=\(spec.id) mode=\(spec.mode.rawValue) bossID=\(entry.map { $0.characterID == ModelCatalog.vampireDIO.characterID ? "boss_dio" : "boss_dio_over_heaven" } ?? "procedural_boss") userKey=\(key) standKey=\(standKey ?? "none")")
         boss.setCharacter(
             userKey: key,
             standKey: standKey,
@@ -1298,7 +1296,7 @@ final class Battlefield {
             hair: UIColor(red: 0.95, green: 0.85, blue: 0.4, alpha: 1),
             aura: spec.theme.bossAura
         )
-        boss.standGlow = usesOverHeaven ? 1.0 : 0.0
+        boss.standGlow = standKey != nil ? 1.0 : 0.0
     }
 
     /// 0 = normal over-the-shoulder camera, 1 = tight dramatic zoom (clash / ultimate).
@@ -1398,8 +1396,8 @@ final class Battlefield {
             var p = mote.simdPosition
             p.y += moteSpeeds[i] * fdt
             p.x += sin(elapsed * 0.6 + Float(i)) * 0.06 * fdt
-            if p.y > 3.6 {
-                p = SIMD3<Float>(Float.random(in: -3.4...3.4), 0.15, Float.random(in: -5.0...1.6))
+            if p.y > 4.2 {
+                p = SIMD3<Float>(Float.random(in: -5.2...5.2), 0.15, Float.random(in: -6.5...2.4))
             }
             mote.simdPosition = p
         }
@@ -1417,38 +1415,38 @@ final class Battlefield {
 
         var desiredPos: SIMD3<Float>
         var desiredLook: SIMD3<Float>
-        var desiredFov: Float = 44
+        var desiredFov: Float = 46
 
         switch cameraMode {
         case .normal:
             let tight = drama
-            let back: Float = 3.55 - tight * 1.25
-            let side: Float = 0.95 - tight * 0.4
-            let height: Float = 1.72 - tight * 0.25
+            let back: Float = 4.6 - tight * 1.5
+            let side: Float = 1.15 - tight * 0.5
+            let height: Float = 1.95 - tight * 0.3
             desiredPos = playerPos - dir * back + right * side + SIMD3<Float>(0, height, 0)
-            desiredLook = midpoint + dir * (dist * 0.16) + SIMD3<Float>(0, 1.18, 0)
-            desiredFov = 45 - tight * 8
+            desiredLook = midpoint + dir * (dist * 0.14) + SIMD3<Float>(0, 1.15, 0)
+            desiredFov = 46 - tight * 8
         case .clash:
             let side = simd_cross(SIMD3<Float>(0, 1, 0), dir)
-            desiredPos = midpoint + side * 2.35 + SIMD3<Float>(0, 1.15, 0) + dir * 0.25
+            desiredPos = midpoint + side * 2.6 + SIMD3<Float>(0, 1.2, 0) + dir * 0.25
             desiredLook = midpoint + SIMD3<Float>(0, 1.18, 0)
-            desiredFov = 34
+            desiredFov = 36
         case .ultimate:
             let angle = modeTime * 1.9
-            let radius: Float = 2.75
-            desiredPos = midpoint + SIMD3<Float>(cos(angle) * radius, 1.25 + sin(angle * 0.7) * 0.35, sin(angle) * radius)
-            desiredLook = midpoint + SIMD3<Float>(0, 1.15, 0)
-            desiredFov = 38
-        case .timeStop:
-            desiredPos = playerPos - dir * 2.1 + right * 0.45 + SIMD3<Float>(0, 1.35, 0)
-            desiredLook = midpoint + SIMD3<Float>(0, 1.25, 0)
-            desiredFov = 30
-        case .victory:
-            let angle = modeTime * 0.8
-            let radius: Float = 3.2
-            desiredPos = midpoint + SIMD3<Float>(cos(angle) * radius, 1.55, sin(angle) * radius)
+            let radius: Float = 3.3
+            desiredPos = midpoint + SIMD3<Float>(cos(angle) * radius, 1.35 + sin(angle * 0.7) * 0.4, sin(angle) * radius)
             desiredLook = midpoint + SIMD3<Float>(0, 1.15, 0)
             desiredFov = 40
+        case .timeStop:
+            desiredPos = playerPos - dir * 2.4 + right * 0.5 + SIMD3<Float>(0, 1.4, 0)
+            desiredLook = midpoint + SIMD3<Float>(0, 1.25, 0)
+            desiredFov = 32
+        case .victory:
+            let angle = modeTime * 0.8
+            let radius: Float = 3.9
+            desiredPos = midpoint + SIMD3<Float>(cos(angle) * radius, 1.7, sin(angle) * radius)
+            desiredLook = midpoint + SIMD3<Float>(0, 1.15, 0)
+            desiredFov = 42
         }
 
         let blend = min(1, fdt * (cameraMode == .normal ? 5.5 : 3.2))

@@ -1,7 +1,7 @@
 # JOJO: BIZARRE DESTINY
 
 A native iOS 3D arena brawler and tactical action RPG inspired by JoJo's Bizarre Adventure.
-Portrait 9:16, SwiftUI HUD, SceneKit + Metal 3D scene. There is no WKWebView, Capacitor, Cordova,
+Landscape, SwiftUI HUD, SceneKit + Metal 3D scene. There is no WKWebView, Capacitor, Cordova,
 React Native or web canvas anywhere in the project.
 
 > Fan-made tribute. All characters and names belong to their original creators.
@@ -53,7 +53,7 @@ React Native or web canvas anywhere in the project.
   directional camera shake, contact shadows under every fighter and drifting dust motes that
   take the stage accent color.
 
-### HUD (9:16 iPhone)
+### HUD (landscape iPhone)
 - Top left: player name, LV, HP bar, SP bar, STAND ON/OFF switch (turns into PARRY NOW).
 - Top right: combo counter with ORA cry, quest tracker, pause button, ping, FPS indicator,
   gamepad badge.
@@ -128,7 +128,7 @@ React Native or web canvas anywhere in the project.
 | `src/Menu/` | `MenuViews.swift` (main menu, story select, modes, team select, Stand Disk, settings). |
 | `assets/` | Placeholder rig JSON, reference shader snippets (not attached at runtime), manga SFX decal catalog and SVGs. |
 | `*.glb` (root) | Character and Stand models for Jotaro, Polnareff, Kakyoin, Vampire DIO and DIO Over Heaven. |
-| `ios/` | Checked-in Xcode project (`StardustClash.xcodeproj`), `Info.plist` (portrait lock, Metal requirement), entitlements. |
+| `ios/` | Checked-in Xcode project (`StardustClash.xcodeproj`), `Info.plist` (landscape lock, Metal requirement), entitlements. |
 | `.github/workflows/build-ipa.yml` | CI that archives the app for `iphoneos` and publishes an `.ipa` artifact. |
 
 ## Build the IPA with GitHub Actions
