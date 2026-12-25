@@ -744,7 +744,7 @@ final class GameController: NSObject, ObservableObject {
         } else if kind != .barrage {
             playerChainStep = 0
         }
-        field.player.play(animFor(kind), duration: kind == .barrage ? 0 : Float(spec.total))
+        field.player.play(animFor(kind), duration: kind == .barrage ? Float(0) : Float(spec.total))
         if kind == .barrage {
             pushCallout(text: playerDef.oraCry, style: playerDef.id == "dio" || playerDef.id == "dio_over_heaven" ? .muda : .ora, large: false)
         }
@@ -753,7 +753,7 @@ final class GameController: NSObject, ObservableObject {
     private func startOpponentMove(kind: MoveKind) {
         let spec = moveSpec(kind: kind, def: opponentDef, standOn: opponentStandOn, step: 1)
         opponentMove = ActiveMove(kind: kind, spec: spec, step: 1)
-        field.boss.play(animFor(kind), duration: kind == .barrage ? 0 : Float(spec.total))
+        field.boss.play(animFor(kind), duration: kind == .barrage ? Float(0) : Float(spec.total))
         if kind == .hha || kind == .gha {
             let isGha = kind == .gha
             titleCard = TitleCard(
