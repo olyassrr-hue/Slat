@@ -973,25 +973,25 @@ final class GameController: NSObject, ObservableObject {
         if playerDodgeTime > 0 {
             playerDodgeTime = max(0, playerDodgeTime - dt)
             if playerDodgeTime == 0 && playerStagger <= 0 && playerHitstun <= 0 && playerBlockstun <= 0 {
-                field.player.play(playerGuarding ? .guard : .idle)
+                field.player.play(playerGuarding ? .block : .idle)
             }
         }
         if playerStagger > 0 {
             playerStagger = max(0, playerStagger - dt)
             if playerStagger == 0 && playerHitstun <= 0 && playerBlockstun <= 0 && playerMove == nil && playerDodgeTime <= 0 {
-                field.player.play(playerGuarding ? .guard : .idle)
+                field.player.play(playerGuarding ? .block : .idle)
             }
         }
         if playerHitstun > 0 {
             playerHitstun = max(0, playerHitstun - dt)
             if playerHitstun == 0 && playerStagger <= 0 && playerBlockstun <= 0 && playerMove == nil && playerDodgeTime <= 0 {
-                field.player.play(playerGuarding ? .guard : .idle)
+                field.player.play(playerGuarding ? .block : .idle)
             }
         }
         if playerBlockstun > 0 {
             playerBlockstun = max(0, playerBlockstun - dt)
             if playerBlockstun == 0 && playerStagger <= 0 && playerHitstun <= 0 && playerMove == nil && playerDodgeTime <= 0 {
-                field.player.play(playerGuarding ? .guard : .idle)
+                field.player.play(playerGuarding ? .block : .idle)
             }
         }
         if playerChainTimer > 0 {
@@ -1046,7 +1046,7 @@ final class GameController: NSObject, ObservableObject {
                 playerMove = nil
                 playerChainStep = 0
                 if playerStagger <= 0 && playerHitstun <= 0 && playerBlockstun <= 0 && playerDodgeTime <= 0 {
-                    field.player.play(playerGuarding ? .guard : .idle)
+                    field.player.play(playerGuarding ? .block : .idle)
                 }
             }
             return
@@ -1065,7 +1065,7 @@ final class GameController: NSObject, ObservableObject {
                 titleCard = nil
             }
             if playerStagger <= 0 && playerHitstun <= 0 && playerBlockstun <= 0 && playerDodgeTime <= 0 {
-                field.player.play(playerGuarding ? .guard : .idle)
+                field.player.play(playerGuarding ? .block : .idle)
             }
         }
     }
@@ -1139,7 +1139,7 @@ final class GameController: NSObject, ObservableObject {
             opponentGuard = max(0, opponentGuard - spec.guardDamage)
             opponentBlockstun = max(opponentBlockstun, spec.blockstun)
             if opponentMove == nil && opponentStagger <= 0 {
-                field.boss.play(.guard)
+                field.boss.play(.block)
             }
             playerHeat = min(CombatRules.maxHeat, playerHeat + (move.kind == .barrage ? 1 : 3))
             opponentHeat = min(CombatRules.maxHeat, opponentHeat + 3)
@@ -1304,7 +1304,7 @@ final class GameController: NSObject, ObservableObject {
             playerGuard = max(0, playerGuard - spec.guardDamage)
             playerBlockstun = max(playerBlockstun, spec.blockstun)
             if playerMove == nil && playerStagger <= 0 {
-                field.player.play(.guard)
+                field.player.play(.block)
             }
             let guardPos = SCNVector3((playerPos.x + opponentPos.x) * 0.5, 1.15, (playerPos.z + opponentPos.z) * 0.5 + 0.1)
             field.spawnShockwave(at: guardPos, color: UIColor(red: 0.45, green: 0.8, blue: 1.0, alpha: 1), scale: 0.8)
@@ -1455,8 +1455,8 @@ final class GameController: NSObject, ObservableObject {
 
         if playerGuarding {
             field.player.setMoving(0)
-            if field.player.anim != .guard {
-                field.player.play(.guard)
+            if field.player.anim != .block {
+                field.player.play(.block)
             }
             return
         }
@@ -1482,7 +1482,7 @@ final class GameController: NSObject, ObservableObject {
             }
         } else {
             field.player.setMoving(0)
-            if field.player.anim == .walk || field.player.anim == .sidestep || field.player.anim == .guard {
+            if field.player.anim == .walk || field.player.anim == .sidestep || field.player.anim == .block {
                 field.player.play(.idle)
             }
         }

@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// Stand on/off state plus the smooth manifestation value that drives the Stand model.
 struct StandRuntimeState: Equatable {
