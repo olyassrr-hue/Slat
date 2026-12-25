@@ -70,13 +70,13 @@ struct HUDView: View {
                         .allowsHitTesting(false)
                 }
 
-                // Dialogue subtitle box (lower center)
+                // Dialogue subtitle box: sits cleanly ABOVE the joystick, DODGE and ULTIMATE controls.
                 if let line = controller.dialogue, controller.phase == .fighting, !controller.clashActive {
                     VStack {
                         Spacer()
                         DialogueBox(line: line)
                             .padding(.horizontal, 14)
-                            .padding(.bottom, max(insets.bottom, 10) + 126)
+                            .padding(.bottom, max(insets.bottom, 10) + 158)
                     }
                     .transition(.opacity)
                     .allowsHitTesting(false)
@@ -345,62 +345,62 @@ struct HUDView: View {
     // MARK: Bottom controls
 
     private var bottomControls: some View {
-        HStack(alignment: .bottom, spacing: 6) {
-            // Bottom-left: joystick + 3 squad portraits
-            VStack(alignment: .leading, spacing: 6) {
+        HStack(alignment: .bottom, spacing: 8) {
+            // Bottom-left: 3 squad portraits stacked above the star joystick.
+            VStack(alignment: .leading, spacing: 10) {
+                SquadSwapBar(controller: controller)
                 JoystickView(sensitivity: controller.profile.settings.sensitivity) { vector in
                     controller.setMove(vector)
                 }
-                SquadSwapBar(controller: controller)
             }
-            .frame(width: 106, alignment: .leading)
+            .frame(width: 100, alignment: .leading)
 
-            // Bottom-center: Dodge, Stand Summon, Swap arrows
-            VStack(spacing: 6) {
+            // Bottom-center: DODGE, STAND, SWAP.
+            VStack(spacing: 7) {
                 MiniButton(
                     title: "DODGE",
                     caption: controller.dodgeCooldownLeft > 0 ? String(format: "%.1f", controller.dodgeCooldownLeft) : "READY",
                     systemImage: "figure.run",
-                    size: 42,
+                    size: 38,
                     enabled: controller.canDodge,
                     active: false,
                     progress: controller.dodgeCooldownLeft > 0 ? 1 - min(1, controller.dodgeCooldownLeft / (CombatRules.dodgeCooldown * 0.6)) : 1,
-                    colors: [Color(red: 0.25, green: 0.85, blue: 0.8), Color(red: 0.1, green: 0.45, blue: 0.6)],
+                    colors: [Color(red: 0.22, green: 0.72, blue: 0.72), Color(red: 0.1, green: 0.38, blue: 0.5)],
                     action: { controller.dodge() }
                 )
                 MiniButton(
                     title: "STAND",
                     caption: controller.standOn ? "ON" : "OFF",
                     systemImage: "sparkles",
-                    size: 42,
+                    size: 38,
                     enabled: controller.phase == .fighting,
                     active: controller.standOn,
-                    progress: controller.parryWindowOpen ? 1 : 1,
-                    colors: [Color(red: 0.7, green: 0.45, blue: 1.0), Color(red: 0.35, green: 0.2, blue: 0.8)],
+                    progress: 1,
+                    colors: [Color(red: 0.62, green: 0.42, blue: 0.92), Color(red: 0.32, green: 0.2, blue: 0.72)],
                     action: { controller.tapStand() }
                 )
                 MiniButton(
                     title: "SWAP",
                     caption: controller.swapCooldownLeft > 0 ? "WAIT" : "NEXT",
                     systemImage: "arrow.left.arrow.right",
-                    size: 42,
+                    size: 38,
                     enabled: controller.swapCooldownLeft <= 0 && controller.ultimateLeft <= 0,
                     active: false,
                     progress: controller.swapCooldownLeft > 0 ? 1 - min(1, controller.swapCooldownLeft / CombatRules.swapCooldown) : 1,
-                    colors: [Color(red: 1.0, green: 0.8, blue: 0.3), Color(red: 0.85, green: 0.45, blue: 0.15)],
+                    colors: [Color(red: 0.9, green: 0.72, blue: 0.3), Color(red: 0.72, green: 0.4, blue: 0.15)],
                     action: { controller.swapNext() }
                 )
             }
 
             Spacer(minLength: 0)
 
-            // Bottom-right: Ultimate, skills, ORA
-            VStack(alignment: .trailing, spacing: 6) {
+            // Bottom-right: Ultimate pill, PARRY / kit skill / TIME, and the ORA button.
+            VStack(alignment: .trailing, spacing: 7) {
                 UltimateButton(controller: controller)
-                HStack(alignment: .bottom, spacing: 5) {
-                    VStack(spacing: 5) {
+                HStack(alignment: .bottom, spacing: 6) {
+                    VStack(spacing: 6) {
                         HeavyClashButton(controller: controller)
-                        HStack(spacing: 5) {
+                        HStack(spacing: 6) {
                             StandRushButton(controller: controller)
                             TimeStopButton(controller: controller)
                         }

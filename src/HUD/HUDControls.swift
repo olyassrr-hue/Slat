@@ -1,11 +1,51 @@
 import SwiftUI
 
+// MARK: - Design tokens (ink + antique gold, translucent so the fighters stay the centerpiece)
+
+enum InkUI {
+    static let gold = Color(red: 0.86, green: 0.70, blue: 0.40)
+    static let goldBright = Color(red: 1.0, green: 0.89, blue: 0.58)
+    static let ink = Color(red: 0.035, green: 0.032, blue: 0.055)
+    static let inkSoft = Color(red: 0.085, green: 0.075, blue: 0.115)
+    static let cream = Color(red: 0.965, green: 0.935, blue: 0.865)
+    static let ember = Color(red: 1.0, green: 0.52, blue: 0.22)
+}
+
+/// Small Araki-style corner brackets for ink-framed panels and buttons.
+struct ArakiCorners: View {
+    var length: CGFloat = 7
+    var color: Color = InkUI.gold.opacity(0.75)
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            Path { p in
+                p.move(to: CGPoint(x: 0, y: length))
+                p.addLine(to: CGPoint(x: 0, y: 0))
+                p.addLine(to: CGPoint(x: length, y: 0))
+                p.move(to: CGPoint(x: w - length, y: 0))
+                p.addLine(to: CGPoint(x: w, y: 0))
+                p.addLine(to: CGPoint(x: w, y: length))
+                p.move(to: CGPoint(x: 0, y: h - length))
+                p.addLine(to: CGPoint(x: 0, y: h))
+                p.addLine(to: CGPoint(x: length, y: h))
+                p.move(to: CGPoint(x: w - length, y: h))
+                p.addLine(to: CGPoint(x: w, y: h))
+                p.addLine(to: CGPoint(x: w, y: h - length))
+            }
+            .stroke(color, style: StrokeStyle(lineWidth: 1.2, lineCap: .square))
+        }
+        .allowsHitTesting(false)
+    }
+}
+
 // MARK: - Stat bar
 
 struct StatBar: View {
     let fraction: Double
     let colors: [Color]
-    var height: CGFloat = 12
+    var height: CGFloat = 10
     var segments: Int = 0
 
     var body: some View {
@@ -13,7 +53,7 @@ struct StatBar: View {
             let clamped = CGFloat(max(0.0, min(1.0, fraction)))
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: height / 2)
-                    .fill(Color.white.opacity(0.10))
+                    .fill(Color.white.opacity(0.08))
                 RoundedRectangle(cornerRadius: height / 2)
                     .fill(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
                     .frame(width: max(clamped > 0 ? height : 0, proxy.size.width * clamped))
@@ -23,14 +63,14 @@ struct StatBar: View {
                             Spacer()
                             Rectangle()
                                 .fill(Color.black.opacity(0.55))
-                                .frame(width: 2, height: height)
+                                .frame(width: 1.5, height: height)
                         }
                         Spacer()
                     }
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: height / 2))
-            .overlay(RoundedRectangle(cornerRadius: height / 2).stroke(Color.white.opacity(0.25), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: height / 2).stroke(InkUI.gold.opacity(0.45), lineWidth: 0.8))
         }
         .frame(height: height)
     }
@@ -80,14 +120,14 @@ struct StatusChip: View {
             Image(systemName: status.kind.systemImage)
                 .font(.system(size: 8, weight: .black))
             Text("\(status.kind.title) \(String(format: "%.0fs", status.remaining))")
-                .font(.system(size: 8, weight: .black, design: .rounded))
+                .font(.system(size: 8, weight: .bold, design: .rounded))
                 .monospacedDigit()
         }
         .foregroundStyle(status.kind.tint)
         .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(Color.black.opacity(0.6)))
-        .overlay(Capsule().stroke(status.kind.tint.opacity(0.7), lineWidth: 1))
+        .padding(.vertical, 2.5)
+        .background(Capsule().fill(InkUI.ink.opacity(0.72)))
+        .overlay(Capsule().stroke(status.kind.tint.opacity(0.65), lineWidth: 0.8))
     }
 }
 
@@ -103,34 +143,29 @@ struct StandToggleButton: View {
             HStack(spacing: 6) {
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(controller.parryWindowOpen ? "PARRY NOW" : "STAND")
-                        .font(.system(size: 8, weight: .black, design: .rounded))
-                        .tracking(1.0)
+                        .font(.system(size: 7.5, weight: .bold, design: .rounded))
+                        .tracking(1.2)
                     Text(controller.standOn ? "ON" : "OFF")
-                        .font(.system(size: 16, weight: .black, design: .rounded))
+                        .font(.system(size: 13, weight: .heavy, design: .rounded))
                         .italic()
                 }
                 ZStack {
                     Capsule()
-                        .fill(controller.standOn
-                              ? LinearGradient(colors: [Color(red: 1.0, green: 0.9, blue: 0.45), Color(red: 1.0, green: 0.55, blue: 0.15)], startPoint: .top, endPoint: .bottom)
-                              : LinearGradient(colors: [Color.white.opacity(0.2), Color.white.opacity(0.08)], startPoint: .top, endPoint: .bottom))
+                        .fill(controller.standOn ? InkUI.gold.opacity(0.9) : Color.white.opacity(0.12))
                     Circle()
-                        .fill(controller.standOn ? Color.black.opacity(0.85) : Color.white.opacity(0.8))
-                        .frame(width: 16, height: 16)
-                        .offset(x: controller.standOn ? 7 : -7)
+                        .fill(controller.standOn ? InkUI.ink : InkUI.cream.opacity(0.85))
+                        .frame(width: 12, height: 12)
+                        .offset(x: controller.standOn ? 6 : -6)
                 }
-                .frame(width: 38, height: 22)
+                .frame(width: 30, height: 16)
             }
-            .foregroundStyle(controller.standOn ? Color(red: 1.0, green: 0.88, blue: 0.4) : Color.white.opacity(0.85))
+            .foregroundStyle(controller.standOn ? InkUI.goldBright : InkUI.cream.opacity(0.85))
             .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.6)))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(controller.parryWindowOpen ? Color.white : Color.white.opacity(0.22), lineWidth: controller.parryWindowOpen ? 2.5 : 1)
-            )
-            .shadow(color: controller.parryWindowOpen ? Color(red: 1.0, green: 0.85, blue: 0.3).opacity(0.95) : Color.clear, radius: 12)
-            .scaleEffect(controller.parryWindowOpen ? 1.06 : 1.0)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 7).fill(InkUI.ink.opacity(0.62)))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(controller.parryWindowOpen ? InkUI.goldBright : InkUI.gold.opacity(0.4), lineWidth: controller.parryWindowOpen ? 1.8 : 0.8))
+            .shadow(color: controller.parryWindowOpen ? InkUI.goldBright.opacity(0.7) : Color.clear, radius: 10)
+            .scaleEffect(controller.parryWindowOpen ? 1.05 : 1.0)
         }
         .buttonStyle(.plain)
         .animation(.easeOut(duration: 0.12), value: controller.parryWindowOpen)
@@ -147,27 +182,27 @@ struct ComboCounter: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("\(combo)")
-                    .font(.system(size: 34, weight: .black, design: .rounded))
+                    .font(.system(size: 28, weight: .black, design: .rounded))
                     .italic()
-                    .foregroundStyle(LinearGradient(colors: [Color(red: 1.0, green: 0.95, blue: 0.4), Color(red: 1.0, green: 0.45, blue: 0.15), Color(red: 1.0, green: 0.2, blue: 0.4)], startPoint: .top, endPoint: .bottom))
+                    .foregroundStyle(LinearGradient(colors: [InkUI.goldBright, InkUI.ember], startPoint: .top, endPoint: .bottom))
                     .shadow(color: .black, radius: 0, x: 2, y: 2)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("COMBO!")
-                        .font(.system(size: 13, weight: .black, design: .rounded))
+                    Text("HITS")
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
                         .italic()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(InkUI.cream)
                     Text(oraCry)
-                        .font(.system(size: 9, weight: .black, design: .rounded))
+                        .font(.system(size: 8, weight: .bold, design: .rounded))
                         .italic()
-                        .foregroundStyle(Color(red: 1.0, green: 0.85, blue: 0.35))
+                        .foregroundStyle(InkUI.gold)
                         .lineLimit(1)
                 }
-                .shadow(color: .black, radius: 0, x: 1.5, y: 1.5)
+                .shadow(color: .black, radius: 1, x: 1, y: 1)
             }
-            StatBar(fraction: progress, colors: [Color(red: 1.0, green: 0.9, blue: 0.4), Color(red: 1.0, green: 0.35, blue: 0.3)], height: 4)
-                .frame(width: 118)
+            StatBar(fraction: progress, colors: [InkUI.goldBright, InkUI.ember], height: 2.5)
+                .frame(width: 100)
         }
         .padding(.leading, 2)
         .animation(.easeOut(duration: 0.1), value: combo)
@@ -183,34 +218,34 @@ struct JoystickView: View {
     @State private var knobOffset: CGSize = .zero
     @State private var isDragging = false
 
-    private let size: CGFloat = 106
-    private let knobSize: CGFloat = 46
+    private let size: CGFloat = 96
+    private let knobSize: CGFloat = 40
 
     var body: some View {
         let maxRadius: CGFloat = (size - knobSize) / 2
         ZStack {
             Circle()
                 .fill(RadialGradient(
-                    colors: [Color(red: 0.25, green: 0.18, blue: 0.5).opacity(0.55), Color.black.opacity(0.6)],
+                    colors: [InkUI.inkSoft.opacity(0.62), InkUI.ink.opacity(0.7)],
                     center: .center,
                     startRadius: 4,
                     endRadius: size / 2
                 ))
             Circle()
-                .stroke(Color.white.opacity(isDragging ? 0.6 : 0.28), lineWidth: 2)
+                .stroke(InkUI.gold.opacity(isDragging ? 0.85 : 0.42), lineWidth: 1.2)
             Circle()
-                .stroke(Color(red: 1.0, green: 0.85, blue: 0.4).opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
-                .padding(15)
+                .stroke(InkUI.gold.opacity(0.22), style: StrokeStyle(lineWidth: 0.8, dash: [2, 4]))
+                .padding(13)
             Circle()
                 .fill(LinearGradient(
-                    colors: [Color(red: 0.85, green: 0.68, blue: 1.0), Color(red: 0.42, green: 0.28, blue: 0.95)],
+                    colors: [InkUI.inkSoft, InkUI.ink],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 ))
                 .frame(width: knobSize, height: knobSize)
-                .overlay(StarShape().fill(Color(red: 1.0, green: 0.88, blue: 0.4)).frame(width: 24, height: 24))
-                .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1.5))
-                .shadow(color: Color.purple.opacity(0.7), radius: 10)
+                .overlay(Circle().stroke(InkUI.gold.opacity(0.85), lineWidth: 1.2))
+                .overlay(StarShape().fill(InkUI.goldBright.opacity(0.95)).frame(width: 18, height: 18))
+                .shadow(color: Color.black.opacity(0.55), radius: 6, y: 2)
                 .offset(knobOffset)
         }
         .frame(width: size, height: size)
@@ -238,14 +273,14 @@ struct JoystickView: View {
     }
 }
 
-// MARK: - Squad swap portraits
+// MARK: - Squad swap portraits (kept clear of the action buttons)
 
 struct SquadSwapBar: View {
     @ObservedObject var controller: GameController
 
     var body: some View {
         let team = controller.teamUnits
-        HStack(spacing: 7) {
+        HStack(spacing: 5) {
             ForEach(Array(team.enumerated()), id: \.offset) { slot, unit in
                 let hp = controller.unitHP.indices.contains(slot) ? controller.unitHP[slot] : 0
                 let maxHP = controller.unitMaxHP.indices.contains(slot) ? max(1, controller.unitMaxHP[slot]) : 1
@@ -255,43 +290,35 @@ struct SquadSwapBar: View {
                 Button {
                     controller.swapSlot(slot)
                 } label: {
-                    ZStack {
-                        Circle().fill(Color.black.opacity(0.68))
-                        Circle()
-                            .stroke(Color(uiColor: unit.auraColor).opacity(isAlive ? (isActive ? 1.0 : 0.55) : 0.2), lineWidth: isActive ? 2.5 : 1.2)
-                        VStack(spacing: 0) {
+                    VStack(spacing: 2) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 5)
+                                .fill(InkUI.ink.opacity(0.7))
+                            RoundedRectangle(cornerRadius: 5)
+                                .fill(Color(uiColor: unit.auraColor).opacity(isActive ? 0.28 : 0.08))
+                            RoundedRectangle(cornerRadius: 5)
+                                .stroke(isActive ? InkUI.goldBright : InkUI.gold.opacity(0.35), lineWidth: isActive ? 1.4 : 0.7)
                             Text(String(unit.name.prefix(1)))
-                                .font(.system(size: 15, weight: .black, design: .rounded))
-                                .foregroundStyle(isAlive ? Color.white : Color.white.opacity(0.3))
-                            if isActive {
-                                Text(cellCaption)
-                                    .font(.system(size: 6.5, weight: .black, design: .rounded))
-                                    .foregroundStyle(Color(red: 1.0, green: 0.85, blue: 0.4))
-                            }
+                                .font(.system(size: 12, weight: .heavy, design: .rounded))
+                                .foregroundStyle(isAlive ? InkUI.cream : InkUI.cream.opacity(0.3))
+                            ArakiCorners(length: 4, color: InkUI.gold.opacity(isActive ? 0.9 : 0.35))
+                                .padding(1.5)
                         }
-                        Circle()
-                            .trim(from: 0, to: CGFloat(fraction))
-                            .stroke(isAlive ? Color(red: 0.4, green: 1.0, blue: 0.55) : Color.gray.opacity(0.4), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                            .padding(2.5)
+                        .frame(width: 30, height: 30)
+                        StatBar(
+                            fraction: fraction,
+                            colors: isActive ? [InkUI.goldBright, InkUI.gold] : [Color(red: 0.4, green: 0.9, blue: 0.55), Color(red: 0.3, green: 0.7, blue: 0.45)],
+                            height: 2.5
+                        )
+                        .frame(width: 30)
                     }
-                    .frame(width: 42, height: 42)
-                    .background(
-                        Circle()
-                            .fill(Color(uiColor: unit.auraColor).opacity(isActive ? 0.26 : 0))
-                            .frame(width: 50, height: 50)
-                    )
+                    .opacity(isAlive ? 1 : 0.45)
                     .scaleEffect(isActive ? 1.06 : 1.0)
                 }
                 .buttonStyle(.plain)
                 .disabled(!isAlive || isActive)
             }
         }
-    }
-
-    private var cellCaption: String {
-        if controller.swapCooldownLeft > 0 { return "WAIT" }
-        return "TAG"
     }
 }
 
@@ -304,34 +331,40 @@ struct OraButton: View {
         let enabled = controller.phase == .fighting && controller.ultimateLeft <= 0
         let pressed = controller.oraHeld && enabled
         let caption: String = {
-            if controller.clashActive { return "MASH!" }
+            if controller.clashActive { return "MASH" }
             return controller.standOn ? "HOLD" : "RIPPLE"
         }()
         ZStack {
             Circle()
+                .fill(InkUI.ink.opacity(0.72))
+            Circle()
                 .fill(RadialGradient(
-                    colors: [Color(red: 1.0, green: 0.62, blue: 0.22), Color(red: 0.85, green: 0.15, blue: 0.38)],
-                    center: .topLeading,
-                    startRadius: 4,
-                    endRadius: 96
+                    colors: [InkUI.ember.opacity(pressed ? 0.85 : 0.35), Color.clear],
+                    center: .center,
+                    startRadius: 2,
+                    endRadius: 44
                 ))
             Circle()
-                .stroke(Color.white.opacity(pressed ? 0.95 : 0.35), lineWidth: pressed ? 4 : 2)
+                .stroke(pressed ? InkUI.goldBright : InkUI.gold.opacity(0.75), lineWidth: pressed ? 2 : 1.2)
+            Circle()
+                .stroke(InkUI.gold.opacity(0.3), style: StrokeStyle(lineWidth: 0.8, dash: [2, 3]))
+                .padding(4)
             VStack(spacing: 0) {
                 Text("ORA")
-                    .font(.system(size: 27, weight: .black, design: .rounded))
+                    .font(.system(size: 19, weight: .black, design: .rounded))
                     .italic()
                 Text(caption)
-                    .font(.system(size: 8, weight: .heavy, design: .rounded))
+                    .font(.system(size: 6.5, weight: .bold, design: .rounded))
                     .tracking(1.2)
+                    .opacity(0.85)
             }
-            .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.6), radius: 0, x: 1.5, y: 1.5)
+            .foregroundStyle(InkUI.cream)
+            .shadow(color: .black.opacity(0.7), radius: 1, x: 1, y: 1)
         }
-        .frame(width: 82, height: 82)
-        .shadow(color: Color.orange.opacity(pressed ? 0.95 : 0.35), radius: pressed ? 18 : 8)
-        .scaleEffect(pressed ? 0.93 : 1.0)
-        .opacity(enabled ? 1 : 0.45)
+        .frame(width: 68, height: 68)
+        .shadow(color: InkUI.ember.opacity(pressed ? 0.85 : 0.2), radius: pressed ? 14 : 6)
+        .scaleEffect(pressed ? 0.94 : 1.0)
+        .opacity(enabled ? 1 : 0.4)
         .contentShape(Circle())
         .gesture(
             DragGesture(minimumDistance: 0)
@@ -348,7 +381,7 @@ struct OraButton: View {
     }
 }
 
-// MARK: - Small skill button with cooldown ring
+// MARK: - Compact skill button with cooldown ring
 
 struct SkillButtonView: View {
     let title: String
@@ -364,36 +397,36 @@ struct SkillButtonView: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                Circle().fill(Color.black.opacity(0.72))
+                Circle().fill(InkUI.ink.opacity(0.7))
                 Circle()
                     .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .opacity(ready ? 1.0 : 0.32)
-                Circle().stroke(Color.white.opacity(highlighted ? 1.0 : (ready ? 0.7 : 0.22)), lineWidth: highlighted ? 2.5 : 1.3)
+                    .opacity(ready ? 0.85 : 0.22)
+                Circle().stroke(highlighted ? InkUI.goldBright : InkUI.gold.opacity(ready ? 0.7 : 0.28), lineWidth: highlighted ? 1.8 : 0.9)
                 Circle()
                     .trim(from: 0, to: CGFloat(max(0.03, min(1, progress))))
-                    .stroke(ready ? Color.white : Color.white.opacity(0.55), style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
+                    .stroke(InkUI.cream.opacity(ready ? 0.9 : 0.4), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .padding(1)
+                    .padding(1.5)
                 VStack(spacing: 0) {
                     Image(systemName: systemImage)
-                        .font(.system(size: 12, weight: .black))
+                        .font(.system(size: 9.5, weight: .bold))
                     Text(title)
-                        .font(.system(size: 7, weight: .black, design: .rounded))
+                        .font(.system(size: 6, weight: .heavy, design: .rounded))
                         .tracking(0.3)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                     Text(caption)
-                        .font(.system(size: 6.8, weight: .heavy, design: .monospaced))
-                        .opacity(0.92)
+                        .font(.system(size: 5.8, weight: .bold, design: .monospaced))
+                        .opacity(0.9)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 3)
+                .foregroundStyle(InkUI.cream)
+                .padding(.horizontal, 2)
             }
             .frame(width: size, height: size)
-            .shadow(color: highlighted ? Color.white.opacity(0.8) : (colors.first ?? Color.clear).opacity(ready ? 0.55 : 0.1), radius: highlighted ? 12 : (ready ? 7 : 2))
-            .scaleEffect(highlighted ? 1.08 : 1.0)
+            .shadow(color: highlighted ? InkUI.goldBright.opacity(0.7) : Color.black.opacity(0.35), radius: highlighted ? 10 : 4)
+            .scaleEffect(highlighted ? 1.07 : 1.0)
         }
         .buttonStyle(.plain)
         .animation(.easeOut(duration: 0.12), value: highlighted)
@@ -404,16 +437,15 @@ struct StandRushButton: View {
     @ObservedObject var controller: GameController
 
     var body: some View {
-        let cooling = controller.skillCooldownLeft > 0
         SkillButtonView(
-            title: "RUSH",
-            caption: controller.clashActive ? "-" : (cooling ? "\(Int(ceil(controller.skillCooldownLeft)))" : (controller.standOn ? "READY" : "STAND")),
-            systemImage: "bolt.fill",
-            size: 44,
+            title: controller.skillButtonTitle,
+            caption: controller.skillButtonCaption,
+            systemImage: controller.activeUnit.kit == .fencing ? "shield.lefthalf.filled" : "bolt.fill",
+            size: 39,
             ready: controller.canSkill,
             highlighted: controller.canSkill && controller.sp >= CombatRules.ultimateCost,
             progress: controller.skillFraction,
-            colors: [Color(red: 0.62, green: 0.36, blue: 1.0), Color(red: 0.35, green: 0.2, blue: 0.85)],
+            colors: [Color(red: 0.56, green: 0.34, blue: 0.9), Color(red: 0.3, green: 0.18, blue: 0.7)],
             action: { controller.useStandRush() }
         )
     }
@@ -437,11 +469,11 @@ struct TimeStopButton: View {
             title: "TIME",
             caption: caption,
             systemImage: "hourglass",
-            size: 44,
+            size: 39,
             ready: controller.canTimeStop || active,
             highlighted: active,
             progress: progress,
-            colors: [Color(red: 0.35, green: 0.75, blue: 1.0), Color(red: 0.3, green: 0.25, blue: 0.95)],
+            colors: [Color(red: 0.3, green: 0.62, blue: 0.95), Color(red: 0.24, green: 0.2, blue: 0.78)],
             action: { controller.triggerTimeStop() }
         )
     }
@@ -453,20 +485,20 @@ struct HeavyClashButton: View {
     var body: some View {
         let parry = controller.parryWindowOpen
         SkillButtonView(
-            title: "CLASH",
-            caption: controller.clashActive ? "MASH!" : (parry ? "NOW!" : "PARRY"),
+            title: "PARRY",
+            caption: controller.clashActive ? "MASH" : (parry ? "NOW" : "CLASH"),
             systemImage: "hands.sparkles.fill",
-            size: 44,
+            size: 39,
             ready: controller.canParry,
             highlighted: parry || controller.clashActive,
             progress: parry ? 1 : 0.4,
-            colors: [Color(red: 1.0, green: 0.82, blue: 0.32), Color(red: 0.95, green: 0.42, blue: 0.2)],
+            colors: [Color(red: 0.95, green: 0.75, blue: 0.3), Color(red: 0.85, green: 0.38, blue: 0.18)],
             action: { controller.attemptClashInput() }
         )
     }
 }
 
-// MARK: - Bottom-center mini buttons
+// MARK: - Compact round action buttons (DODGE / STAND / SWAP)
 
 struct MiniButton: View {
     let title: String
@@ -482,29 +514,29 @@ struct MiniButton: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                Circle().fill(Color.black.opacity(0.7))
+                Circle().fill(InkUI.ink.opacity(0.68))
                 Circle()
                     .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .opacity(enabled ? 1.0 : 0.28)
-                Circle().stroke(Color.white.opacity(active ? 0.95 : 0.3), lineWidth: active ? 2.2 : 1.2)
+                    .opacity(enabled ? 0.8 : 0.2)
+                Circle().stroke(active ? InkUI.goldBright : InkUI.gold.opacity(0.5), lineWidth: active ? 1.5 : 0.8)
                 if progress < 0.999 {
                     Circle()
                         .trim(from: 0, to: CGFloat(max(0.03, progress)))
-                        .stroke(Color.white.opacity(0.6), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+                        .stroke(InkUI.cream.opacity(0.7), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                        .padding(1)
+                        .padding(1.5)
                 }
                 VStack(spacing: 0) {
-                    Image(systemName: systemImage).font(.system(size: 12, weight: .black))
-                    Text(title).font(.system(size: 7, weight: .black, design: .rounded)).tracking(0.2)
-                    Text(caption).font(.system(size: 6.5, weight: .heavy, design: .monospaced)).opacity(0.9).lineLimit(1).minimumScaleFactor(0.5)
+                    Image(systemName: systemImage).font(.system(size: 9, weight: .bold))
+                    Text(title).font(.system(size: 5.8, weight: .heavy, design: .rounded)).tracking(0.2)
+                    Text(caption).font(.system(size: 5.4, weight: .bold, design: .monospaced)).opacity(0.85).lineLimit(1).minimumScaleFactor(0.5)
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 2)
+                .foregroundStyle(InkUI.cream)
+                .padding(.horizontal, 1)
             }
             .frame(width: size, height: size)
-            .opacity(enabled ? 1 : 0.55)
-            .shadow(color: (colors.first ?? .clear).opacity(active ? 0.8 : 0.25), radius: active ? 10 : 4)
+            .opacity(enabled ? 1 : 0.5)
+            .shadow(color: Color.black.opacity(0.35), radius: 4)
         }
         .buttonStyle(.plain)
     }
@@ -524,35 +556,35 @@ struct UltimateButton: View {
             ZStack {
                 if ready {
                     Capsule()
-                        .fill(Color.orange.opacity(0.5))
-                        .frame(width: 168, height: 50)
-                        .blur(radius: 10)
+                        .fill(InkUI.goldBright.opacity(0.35))
+                        .frame(width: 142, height: 30)
+                        .blur(radius: 8)
                         .scaleEffect(pulse ? 1.08 : 0.94)
                 }
-                VStack(spacing: 0) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "flame.fill").font(.system(size: 10, weight: .black))
-                        Text("ULTIMATE").font(.system(size: 11, weight: .black, design: .rounded)).tracking(1.1)
-                    }
+                HStack(spacing: 4) {
+                    Image(systemName: "flame.fill").font(.system(size: 8, weight: .bold))
+                    Text("ULTIMATE")
+                        .font(.system(size: 8.5, weight: .heavy, design: .rounded))
+                        .tracking(1.2)
                     Text(controller.activeUnit.ultimateName)
-                        .font(.system(size: 7.5, weight: .heavy, design: .rounded))
+                        .font(.system(size: 6.5, weight: .bold, design: .rounded))
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
+                        .opacity(0.85)
                 }
-                .foregroundStyle(ready ? Color.black : Color.white.opacity(0.85))
-                .frame(width: 156, height: 40)
+                .foregroundStyle(ready ? InkUI.ink : InkUI.cream.opacity(0.85))
+                .padding(.horizontal, 10)
+                .frame(height: 28)
                 .background(
-                    Capsule().fill(LinearGradient(
-                        colors: ready
-                            ? [Color(red: 1.0, green: 0.93, blue: 0.48), Color(red: 1.0, green: 0.45, blue: 0.2)]
-                            : [Color.black.opacity(0.68), Color(red: 0.2, green: 0.08, blue: 0.28).opacity(0.68)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ))
+                    Capsule().fill(
+                        ready
+                            ? LinearGradient(colors: [InkUI.goldBright, InkUI.gold], startPoint: .top, endPoint: .bottom)
+                            : LinearGradient(colors: [InkUI.ink.opacity(0.72), InkUI.inkSoft.opacity(0.72)], startPoint: .top, endPoint: .bottom)
+                    )
                 )
-                .overlay(Capsule().stroke(ready ? Color.white : Color.white.opacity(0.22), lineWidth: ready ? 2 : 1))
+                .overlay(Capsule().stroke(ready ? InkUI.cream.opacity(0.8) : InkUI.gold.opacity(0.4), lineWidth: ready ? 1.4 : 0.8))
             }
-            .frame(width: 162, height: 46)
+            .frame(width: 150, height: 30)
         }
         .buttonStyle(.plain)
         .disabled(!ready)
@@ -572,18 +604,18 @@ struct MangaCalloutView: View {
     let callout: SFXCallout
 
     var body: some View {
-        let size: CGFloat = callout.isLarge ? 46 : 28
+        let size: CGFloat = callout.isLarge ? 42 : 24
         let rotation: Double = callout.isLarge ? -6 : Double(callout.seed % 17) - 8
         Text(callout.text)
             .font(.system(size: size, weight: .black, design: .rounded))
             .italic()
             .foregroundStyle(LinearGradient(colors: callout.style.gradientColors, startPoint: .top, endPoint: .bottom))
-            .shadow(color: .black, radius: 0, x: 3, y: 3)
+            .shadow(color: .black, radius: 0, x: 2.5, y: 2.5)
             .shadow(color: .black, radius: 0, x: -2, y: -2)
             .shadow(color: .black, radius: 3, x: 0, y: 2)
             .lineLimit(1)
             .minimumScaleFactor(0.45)
-            .frame(maxWidth: 340)
+            .frame(maxWidth: 320)
             .rotationEffect(.degrees(rotation))
     }
 }
@@ -614,7 +646,7 @@ struct CalloutLayer: View {
 // MARK: - Ink hatching overlay
 
 struct HatchOverlay: View {
-    var opacity: Double = 0.10
+    var opacity: Double = 0.08
 
     var body: some View {
         Canvas { context, size in
@@ -623,8 +655,8 @@ struct HatchOverlay: View {
                 var path = Path()
                 path.move(to: CGPoint(x: x, y: size.height))
                 path.addLine(to: CGPoint(x: x + size.height, y: 0))
-                context.stroke(path, with: .color(Color.black.opacity(opacity)), lineWidth: 1.1)
-                x += 9
+                context.stroke(path, with: .color(Color.black.opacity(opacity)), lineWidth: 1.0)
+                x += 10
             }
         }
     }
@@ -638,7 +670,7 @@ struct TimeStopTint: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.25, green: 0.35, blue: 1.0).opacity(0.10).blendMode(.plusLighter)
+            Color(red: 0.25, green: 0.35, blue: 1.0).opacity(0.12).blendMode(.plusLighter)
             Canvas { context, size in
                 var y: CGFloat = 0
                 while y < size.height {
@@ -655,28 +687,28 @@ struct TimeStopTint: View {
                 startRadius: 90,
                 endRadius: 440
             )
-            VStack(spacing: 6) {
+            VStack(spacing: 5) {
                 Spacer()
-                HStack(spacing: 8) {
+                HStack(spacing: 7) {
                     Image(systemName: "hourglass")
                     Text("TIME STOP")
-                        .font(.system(size: 18, weight: .black, design: .rounded))
+                        .font(.system(size: 14, weight: .heavy, design: .rounded))
                         .tracking(3)
                     Text(String(format: "%.1fs", remaining))
-                        .font(.system(size: 18, weight: .black, design: .monospaced))
+                        .font(.system(size: 14, weight: .bold, design: .monospaced))
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 8)
-                .background(Capsule().fill(Color(red: 0.1, green: 0.15, blue: 0.5).opacity(0.85)))
-                .overlay(Capsule().stroke(Color.cyan.opacity(0.85), lineWidth: 1.5))
+                .foregroundStyle(InkUI.cream)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(InkUI.ink.opacity(0.72)))
+                .overlay(Capsule().stroke(Color(red: 0.55, green: 0.8, blue: 1.0).opacity(0.8), lineWidth: 1))
                 StatBar(
                     fraction: total > 0 ? remaining / total : 0,
                     colors: [Color.cyan, Color(red: 0.5, green: 0.55, blue: 1.0)],
-                    height: 4
+                    height: 3
                 )
-                .frame(width: 180)
-                .padding(.bottom, 186)
+                .frame(width: 170)
+                .padding(.bottom, 200)
             }
         }
     }
@@ -691,56 +723,59 @@ struct BannerView: View {
     var body: some View {
         VStack(spacing: 2) {
             Text(title)
-                .font(.system(size: 38, weight: .black, design: .rounded))
+                .font(.system(size: 34, weight: .black, design: .rounded))
                 .italic()
-                .foregroundStyle(.white)
+                .foregroundStyle(InkUI.cream)
                 .shadow(color: .black, radius: 0, x: 3, y: 3)
-                .shadow(color: Color.purple.opacity(0.85), radius: 10)
+                .shadow(color: InkUI.gold.opacity(0.65), radius: 9)
             if let subtitle = subtitle {
                 Text(subtitle)
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
-                    .tracking(1.6)
-                    .foregroundStyle(Color.yellow)
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .tracking(1.8)
+                    .foregroundStyle(InkUI.goldBright)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 11)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 10)
         .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(LinearGradient(
-                    colors: [Color.black.opacity(0.78), Color(red: 0.3, green: 0.05, blue: 0.4).opacity(0.78)],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                ))
+            RoundedRectangle(cornerRadius: 8)
+                .fill(InkUI.ink.opacity(0.72))
         )
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.2), lineWidth: 1))
-        .rotationEffect(.degrees(-3))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(InkUI.gold.opacity(0.6), lineWidth: 1))
+        .overlay(ArakiCorners(length: 9, color: InkUI.goldBright.opacity(0.85)).padding(4))
+        .rotationEffect(.degrees(-2))
     }
 }
 
-// MARK: - Dialogue subtitle box
+// MARK: - Dialogue subtitle box (sits above the controls)
 
 struct DialogueBox: View {
     let line: DialogueLine
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("\(line.speaker):")
-                .font(.system(size: 12, weight: .black, design: .rounded))
-                .tracking(1.0)
-                .foregroundStyle(Color(red: 1.0, green: 0.85, blue: 0.35))
-            Text("\u{201C}\(line.text)\u{201D}")
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
-                .fixedSize(horizontal: false, vertical: true)
-                .multilineTextAlignment(.leading)
+        HStack(alignment: .top, spacing: 9) {
+            Rectangle()
+                .fill(InkUI.gold)
+                .frame(width: 2.5)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(line.speaker.uppercased())
+                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+                    .tracking(1.6)
+                    .foregroundStyle(InkUI.goldBright)
+                Text("\u{201C}\(line.text)\u{201D}")
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(InkUI.cream)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+            }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .frame(maxWidth: 340, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.74)))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.18), lineWidth: 1))
+        .frame(maxWidth: 336, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8).fill(InkUI.ink.opacity(0.8)))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(InkUI.gold.opacity(0.45), lineWidth: 0.8))
+        .overlay(ArakiCorners(length: 7, color: InkUI.gold.opacity(0.6)).padding(3))
     }
 }

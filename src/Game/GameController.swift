@@ -51,6 +51,8 @@ final class GameController: NSObject, ObservableObject {
     @Published var skillCooldownLeft: Double = 0
     @Published var dodgeCooldownLeft: Double = 0
     @Published var swapCooldownLeft: Double = 0
+    @Published var armorOffLeft: Double = 0
+    @Published var barrierLeft: Double = 0
     @Published var clash: ClashState = ClashState()
     @Published var oraHeld: Bool = false
     @Published var callouts: [SFXCallout] = []
@@ -77,6 +79,9 @@ final class GameController: NSObject, ObservableObject {
     private var dodgeTime: Double = 0
     private var dodgeDir = SIMD2<Float>(0, 1)
     private var rippleCooldownLeft: Double = 0
+    private var barrierPos = SIMD3<Float>(0, 0, 0)
+    private var regenAccum: Double = 0
+    private var shootingStarPending = false
 
     private var clock: Double = 0
     private var bannerUntil: Double = 0
@@ -102,6 +107,9 @@ final class GameController: NSObject, ObservableObject {
     private enum BossAttack: Equatable {
         case strike
         case clash
+        case rush
+        case knives
+        case ultimate
     }
 
     private var bossState: BossState = .intro
@@ -186,6 +194,19 @@ final class GameController: NSObject, ObservableObject {
     }
 
     var questText: String { stage.quest }
+    var skillButtonTitle: String { activeUnit.kit.skillButtonTitle }
+    var skillButtonCaption: String {
+        if clash.active { return "-" }
+        if skillCooldownLeft > 0 { return "\(Int(ceil(skillCooldownLeft)))" }
+        switch activeUnit.kit {
+        case .fencing: return armorOffLeft > 0 ? "ON" : (standOn ? "READY" : "STAND")
+        default: return standOn ? "READY" : "STAND"
+        }
+    }
+    var isBossOverHeaven: Bool {
+        mode == .raid || mode == .duel || mode == .tower || mode == .dungeon
+    }
+    var barrierActive: Bool { barrierLeft > 0 }
     var pingMs: Int { 24 }
     var clashActive: Bool { clash.active }
     var isFighting: Bool { phase == .fighting && screen == .battle }
@@ -335,6 +356,13 @@ final class GameController: NSObject, ObservableObject {
         rippleCooldownLeft = 0
         hitStopLeft = 0
         parryWindowOpen = false
+        armorOffLeft = 0
+        barrierLeft = 0
+        regenAccum = 0
+        shootingStarPending = false
+        field.clearBarrierZones()
+        field.setCameraMode(.normal)
+        Haptics.stopRumble()
 
         let idleStage = StageCatalog.storyStages[2]
         stage = idleStage
@@ -453,6 +481,14 @@ final class GameController: NSObject, ObservableObject {
         dodgeCooldownLeft = 0
         swapCooldownLeft = 0
         rippleCooldownLeft = 0
+        armorOffLeft = 0
+        barrierLeft = 0
+        barrierPos = .zero
+        regenAccum = 0
+        shootingStarPending = false
+        field.clearBarrierZones()
+        field.setCameraMode(.normal)
+        Haptics.stopRumble()
         dodgeTime = 0
         oraHeld = false
         oraAccum = 0
@@ -585,12 +621,21 @@ final class GameController: NSObject, ObservableObject {
             }
         }
         dodgeDir = dir
-        dodgeTime = CombatRules.dodgeDuration
         dodgeCooldownLeft = CombatRules.dodgeCooldown * cooldownMult
         oraHeld = false
         oraAccum = 0
+        if activeUnit.kit == .fencing {
+            // Polnareff: Shooting Star dash covers more ground and cuts through the target.
+            dodgeTime = CombatRules.dodgeDuration * 1.75
+            shootingStarPending = true
+            pushCallout(text: "SHOOTING STAR!", style: .ora, large: false)
+            field.spawnSlash(at: field.playerHeadPosition() + SCNVector3(0, -0.35, 0), color: activeUnit.auraColor)
+        } else {
+            dodgeTime = CombatRules.dodgeDuration
+            shootingStarPending = false
+            pushCallout(text: "DODGE", style: .menacing, large: false)
+        }
         field.spawnSpark(at: field.playerHeadPosition(), color: activeUnit.auraColor, bossHit: false)
-        pushCallout(text: "DODGE", style: .menacing, large: false)
         Haptics.tap()
     }
 
@@ -604,37 +649,225 @@ final class GameController: NSObject, ObservableObject {
         skillCooldownTotal = unit.skillCooldown * cooldownMult
         skillCooldownLeft = skillCooldownTotal
 
-        // Snap into range, then deliver a three-hit rush.
-        let toBoss = bossPos - playerPos
-        let dist = simd_length(toBoss)
-        if dist > CombatRules.oraEngageRange {
-            let dir = simd_normalize(toBoss)
-            playerPos = clampArena(playerPos + dir * min(dist - CombatRules.oraEngageRange, 1.4))
+        switch unit.kit {
+        case .ora:
+            starFingerRush(unit: unit)
+        case .fencing:
+            armorOffToggle(unit: unit)
+        case .emerald:
+            emeraldSplash(unit: unit)
+        case .knives:
+            knifeVolley(unit: unit)
+        case .overwrite:
+            realityOverwrite(unit: unit)
+        case .ripple:
+            standardRush(unit: unit)
         }
+    }
+
+    private func skillDamage(unit: SquadUnit) -> Double {
         var dmg = unit.skillDamage * damageMult
         if timeStopState.bossFrozen { dmg *= CombatRules.timeStopDamageMultiplier }
-        for i in 0..<3 {
-            let left = i % 2 == 0
-            field.player.triggerPunch(left: left)
-            field.spawnSpark(at: field.fistImpactPoint(left: left), color: unit.auraColor, bossHit: true)
-        }
-        field.boss.flinch()
-        impactFlash = max(impactFlash, 0.35)
-        field.shake(0.3)
-        field.spawnDecal(text: unit.skillCry, at: field.bossHeadPosition() + SCNVector3(0, 0.45, 0.25), color: unit.auraColor, width: 1.9)
-        pushCallout(text: unit.skillName, style: .menacing, large: false)
-        Haptics.hit()
+        if bossState == .staggered { dmg *= CombatRules.staggerDamageMultiplier }
+        return dmg
+    }
 
+    private func applyRushExtras(unit: SquadUnit) {
         if let status = unit.trait.status {
             applyStatus(status, duration: status.duration + 1.0)
         }
         if unit.trait == .restore {
             healActive(0.12)
         }
+    }
+
+    private func standardRush(unit: SquadUnit) {
+        let toBoss = bossPos - playerPos
+        let dist = simd_length(toBoss)
+        if dist > CombatRules.oraEngageRange {
+            let dir = simd_normalize(toBoss)
+            playerPos = clampArena(playerPos + dir * min(dist - CombatRules.oraEngageRange, 1.4))
+        }
+        let dmg = skillDamage(unit: unit)
+        for i in 0..<3 {
+            let left = i % 2 == 0
+            field.player.triggerPunch(left: left)
+            field.spawnSpark(at: field.fistImpactPoint(left: left), color: unit.auraColor, bossHit: true)
+        }
+        field.spawnSlash(at: field.bossHeadPosition() + SCNVector3(0, -0.35, 0), color: unit.auraColor)
+        field.boss.flinch()
+        impactFlash = max(impactFlash, 0.35)
+        field.shake(0.3)
+        hitStopLeft = max(hitStopLeft, 0.05)
+        field.spawnDecal(text: unit.skillCry, at: field.bossHeadPosition() + SCNVector3(0, 0.45, 0.25), color: unit.auraColor, width: 1.9)
+        pushCallout(text: unit.skillName, style: .menacing, large: false)
+        Haptics.finisher()
+        applyRushExtras(unit: unit)
         damageBoss(dmg)
         if phase == .fighting {
             registerComboHit()
             addSP(8 * spGainMult)
+        }
+    }
+
+    private func starFingerRush(unit: SquadUnit) {
+        let toBoss = bossPos - playerPos
+        let dist = simd_length(toBoss)
+        let dir = dist > 0.001 ? simd_normalize(toBoss) : SIMD3<Float>(0, 0, -1)
+        if dist > CombatRules.starFingerRange {
+            playerPos = clampArena(playerPos + dir * min(dist - CombatRules.starFingerRange, 1.6))
+        }
+        let dmg = skillDamage(unit: unit) * CombatRules.starFingerDamageMultiplier
+        field.player.triggerPunch(left: true)
+        let hand = field.playerHeadPosition() + SCNVector3(0, -0.55, 0)
+        field.spawnSlash(at: field.bossHeadPosition() + SCNVector3(0, -0.35, 0), color: unit.auraColor, angle: 1.1)
+        field.spawnBurst(at: hand, color: unit.auraColor, bossHit: false)
+        field.spawnSpark(at: field.bossHeadPosition() + SCNVector3(0, -0.4, 0), color: unit.auraColor, bossHit: true)
+        field.spawnDecal(text: "STAR FINGER", at: field.bossHeadPosition() + SCNVector3(0, 0.5, 0.3), color: unit.auraColor, width: 2.1, hold: 0.35)
+        pushCallout(text: "STAR FINGER!", style: .ora, large: false)
+        if bossState != .staggered { field.boss.flinch() }
+        impactFlash = max(impactFlash, 0.4)
+        field.shake(0.35)
+        hitStopLeft = max(hitStopLeft, 0.06)
+        Haptics.finisher()
+        if timeStopState.activeLeft > 0 {
+            queuedDamage += dmg
+        } else {
+            damageBoss(dmg)
+        }
+        if phase == .fighting {
+            registerComboHit()
+            addSP(8 * spGainMult)
+        }
+    }
+
+    private func armorOffToggle(unit: SquadUnit) {
+        if armorOffLeft > 0 {
+            armorOffLeft = 0
+            pushCallout(text: "ARMOR ON", style: .menacing, large: false)
+            skillCooldownLeft = 1.0
+        } else {
+            armorOffLeft = CombatRules.armorOffDuration
+            pushCallout(text: "ARMOR OFF!", style: .ora, large: false)
+            field.spawnDecal(text: "ARMOR OFF", at: field.playerHeadPosition() + SCNVector3(0, 0.5, 0.2), color: unit.auraColor, width: 1.9, hold: 0.25)
+            field.spawnBurst(at: field.playerHeadPosition(), color: unit.auraColor, bossHit: false)
+            impactFlash = max(impactFlash, 0.25)
+            skillCooldownLeft = CombatRules.armorOffDuration
+            skillCooldownTotal = max(1.0, CombatRules.armorOffDuration)
+            Haptics.tap()
+        }
+    }
+
+    private func emeraldSplash(unit: SquadUnit) {
+        let dmg = skillDamage(unit: unit)
+        let target = bossPos
+        let green = UIColor(red: 0.25, green: 0.95, blue: 0.6, alpha: 1)
+        let total = 5
+        for i in 0..<total {
+            let spread = SIMD3<Float>(Float.random(in: -0.18...0.18), 0, Float.random(in: -0.12...0.12))
+            let delay = Double(i) * 0.045
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self = self, self.phase == .fighting else { return }
+                self.field.spawnProjectile(from: self.playerPos, to: target + spread, color: green, duration: 0.18) {
+                    self.field.spawnSpark(at: SCNVector3(target.x + spread.x, 1.3, target.z + spread.z), color: green, bossHit: true)
+                }
+            }
+        }
+        let mid = (playerPos + bossPos) * 0.5
+        barrierPos = mid
+        barrierLeft = CombatRules.emeraldBarrierDuration
+        field.clearBarrierZones()
+        field.spawnBarrierZone(at: mid, color: green)
+        field.player.triggerPunch(left: true)
+        field.boss.flinch()
+        impactFlash = max(impactFlash, 0.3)
+        field.shake(0.25)
+        field.spawnDecal(text: "エメラルドスプラッシュ", at: field.bossHeadPosition() + SCNVector3(0, 0.45, 0.3), color: green, width: 2.4, hold: 0.35)
+        pushCallout(text: "EMERALD SPLASH!", style: .status, large: false)
+        Haptics.hit()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { [weak self] in
+            guard let self = self, self.phase == .fighting else { return }
+            if self.timeStopState.activeLeft > 0 {
+                self.queuedDamage += dmg
+            } else {
+                self.damageBoss(dmg)
+                if self.phase == .fighting {
+                    self.applyStatus(.emerald, duration: CombatRules.tagStatusDuration + 2.0)
+                }
+            }
+            if self.phase == .fighting {
+                self.registerComboHit()
+                self.addSP(8 * self.spGainMult)
+            }
+        }
+    }
+
+    private func knifeVolley(unit: SquadUnit) {
+        let dmg = skillDamage(unit: unit)
+        let gold = UIColor(red: 1.0, green: 0.85, blue: 0.4, alpha: 1)
+        let total = CombatRules.knifeVolleyHits
+        for i in 0..<total {
+            let spread = SIMD3<Float>(Float.random(in: -0.16...0.16), 0, Float.random(in: -0.1...0.1))
+            let delay = Double(i) * 0.05
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self = self, self.phase == .fighting else { return }
+                let target = self.bossPos + spread
+                self.field.spawnProjectile(from: self.playerPos, to: target, color: UIColor(red: 1.0, green: 0.92, blue: 0.6, alpha: 1), duration: 0.16) {
+                    self.field.spawnSpark(at: SCNVector3(target.x, 1.3, target.z), color: gold, bossHit: false)
+                }
+            }
+        }
+        field.player.triggerPunch(left: false)
+        if bossState != .staggered { field.boss.flinch() }
+        field.spawnDecal(text: "無駄無駄無駄!", at: field.bossHeadPosition() + SCNVector3(0, 0.5, 0.3), color: gold, width: 2.4, hold: 0.35)
+        pushCallout(text: "KNIFE VOLLEY!", style: .muda, large: false)
+        impactFlash = max(impactFlash, 0.25)
+        field.shake(0.22)
+        Haptics.hit()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            guard let self = self, self.phase == .fighting else { return }
+            if self.timeStopState.activeLeft > 0 {
+                self.queuedDamage += dmg
+            } else {
+                self.damageBoss(dmg)
+            }
+            if self.phase == .fighting {
+                self.registerComboHit()
+                self.addSP(8 * self.spGainMult)
+            }
+        }
+    }
+
+    private func realityOverwrite(unit: SquadUnit) {
+        let toBoss = bossPos - playerPos
+        let dist = simd_length(toBoss)
+        if dist > CombatRules.oraEngageRange + 0.3 {
+            let dir = simd_normalize(toBoss)
+            playerPos = clampArena(playerPos + dir * min(dist - CombatRules.oraEngageRange, 1.2))
+        }
+        let dmg = skillDamage(unit: unit) * CombatRules.overwriteDamageMultiplier
+        let gold = UIColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 1)
+        for i in 0..<3 {
+            field.player.triggerPunch(left: i % 2 == 0)
+        }
+        field.spawnLightning(at: field.bossHeadPosition() + SCNVector3(0, 0.2, 0), color: gold)
+        field.spawnBurst(at: field.bossHeadPosition(), color: gold, bossHit: true)
+        field.spawnDecal(text: "無駄無駄無駄!", at: field.bossHeadPosition() + SCNVector3(0, 0.6, 0.3), color: gold, width: 2.6, hold: 0.4)
+        pushCallout(text: "REALITY OVERWRITE!", style: .ultimate, large: false)
+        field.boss.flinch()
+        impactFlash = max(impactFlash, 0.55)
+        field.shake(0.5)
+        hitStopLeft = max(hitStopLeft, 0.07)
+        Haptics.finisher()
+        if timeStopState.activeLeft > 0 {
+            queuedDamage += dmg
+        } else {
+            damageBoss(dmg)
+        }
+        if phase == .fighting {
+            applyStatus(.weight, duration: 3.0)
+            registerComboHit()
+            addSP(10 * spGainMult)
         }
     }
 
@@ -652,6 +885,8 @@ final class GameController: NSObject, ObservableObject {
         field.shake(0.4)
         field.setDrama(0.7)
         field.setTimeStop(true)
+        field.setCameraMode(.timeStop)
+        Haptics.startRumble(intensity: 0.6, duration: CombatRules.timeStopDuration)
         let head = field.bossHeadPosition()
         let ice = UIColor(red: 0.55, green: 0.8, blue: 1.0, alpha: 1)
         field.spawnDecal(text: "TIME STOP", at: head + SCNVector3(0, 0.55, 0), color: ice, width: 2.6)
@@ -698,6 +933,8 @@ final class GameController: NSObject, ObservableObject {
         impactFlash = 1.0
         field.shake(0.55)
         field.setDrama(1)
+        field.setCameraMode(.ultimate)
+        Haptics.startRumble(intensity: 0.8, duration: unit.ultimateDuration)
         field.shatterBreakable()
         refreshTimeStopVisual()
 
@@ -765,6 +1002,7 @@ final class GameController: NSObject, ObservableObject {
         case .victory, .defeat:
             field.setTimeStop(false)
             field.setDrama(0)
+            field.setCameraMode(phase == .victory ? .victory : .normal)
             field.tick(dt: dt, playerMoving: 0, playerBarraging: false, bossFrozen: phase == .victory)
         case .fighting:
             if screen == .battle && paused {
@@ -819,6 +1057,20 @@ final class GameController: NSObject, ObservableObject {
         dodgeCooldownLeft = max(0, dodgeCooldownLeft - dt)
         skillCooldownLeft = max(0, skillCooldownLeft - dt)
         rippleCooldownLeft = max(0, rippleCooldownLeft - dt)
+        armorOffLeft = max(0, armorOffLeft - dt)
+        if barrierLeft > 0 {
+            barrierLeft = max(0, barrierLeft - dt)
+            if barrierLeft == 0 { field.clearBarrierZones() }
+        }
+        // DIO regeneration: heals slowly while he stands.
+        if activeUnit.kit == .knives, phase == .fighting, unitHP.indices.contains(activeSlot),
+           unitHP[activeSlot] > 0, unitHP[activeSlot] < unitMaxHP[activeSlot] {
+            regenAccum += dt * CombatRules.dioRegenPerSecond
+            if regenAccum >= 1.0 {
+                regenAccum = 0
+                healActive(1.0 / max(1, unitMaxHP[activeSlot]))
+            }
+        }
 
         // Time stop timers
         timeStopState.cooldownLeft = max(0, timeStopState.cooldownLeft - dt)
@@ -839,6 +1091,7 @@ final class GameController: NSObject, ObservableObject {
         if clash.active {
             clash.tick(dt: dt, bossPull: CombatRules.clashBossPull + 0.015 * Double(max(0, bossPhase - 1)))
             syncParryHint()
+            field.setCameraMode(.clash)
             field.setActorTargets(playerPos: playerPos, bossPos: bossPos)
             field.tick(dt: dt, playerMoving: 0, playerBarraging: false, bossFrozen: false)
             if clash.active {
@@ -896,7 +1149,20 @@ final class GameController: NSObject, ObservableObject {
         field.setActorTargets(playerPos: playerPos, bossPos: bossPos)
         refreshTimeStopVisual()
         field.setDrama(ultimateLeft > 0 ? 1 : 0)
+        updateCameraMode(timeStopped: bossFrozenForVisuals)
         field.tick(dt: dt, playerMoving: playerMoving, playerBarraging: oraHeld && ultimateLeft <= 0, bossFrozen: bossFrozenForVisuals)
+    }
+
+    private func updateCameraMode(timeStopped: Bool) {
+        if ultimateLeft > 0 {
+            field.setCameraMode(.ultimate)
+        } else if clash.active {
+            field.setCameraMode(.clash)
+        } else if timeStopped {
+            field.setCameraMode(.timeStop)
+        } else {
+            field.setCameraMode(.normal)
+        }
     }
 
     private func refreshTimeStopVisual() {
@@ -919,15 +1185,33 @@ final class GameController: NSObject, ObservableObject {
     // MARK: - Player update
 
     private func updatePlayer(dt: Double) {
-        let speed = Float(activeUnit.moveSpeed * standState.speedMultiplier * (1 + 0.05 * Double(rippleRank)))
+        var kitSpeed = 1.0
+        if armorOffLeft > 0 && activeUnit.kit == .fencing {
+            kitSpeed = CombatRules.armorOffSpeedMultiplier
+        }
+        let speed = Float(activeUnit.moveSpeed * standState.speedMultiplier * kitSpeed * (1 + 0.05 * Double(rippleRank)))
 
-        // Dodge dash (brief invulnerability)
+        // Dodge dash (brief invulnerability). Polnareff's dash becomes the Shooting Star strike.
         if dodgeTime > 0 {
             dodgeTime = max(0, dodgeTime - dt)
-            playerPos.x += dodgeDir.x * CombatRules.dodgeSpeed * Float(dt)
-            playerPos.z += dodgeDir.y * CombatRules.dodgeSpeed * Float(dt)
+            let dashSpeed = activeUnit.kit == .fencing ? CombatRules.dodgeSpeed * 1.35 : CombatRules.dodgeSpeed
+            playerPos.x += dodgeDir.x * dashSpeed * Float(dt)
+            playerPos.z += dodgeDir.y * dashSpeed * Float(dt)
             playerPos = clampArena(playerPos)
             playerMoving = 1
+            if dodgeTime == 0 && shootingStarPending {
+                shootingStarPending = false
+                if simd_distance(playerPos, bossPos) <= 2.2 && phase == .fighting {
+                    let unit = activeUnit
+                    let dmg = unit.skillDamage * 0.65 * damageMult
+                    field.spawnSlash(at: field.bossHeadPosition() + SCNVector3(0, -0.3, 0), color: unit.auraColor, angle: 0.6)
+                    field.spawnDecal(text: "ズキュゥゥゥン", at: field.bossHeadPosition() + SCNVector3(0, 0.4, 0.25), color: unit.auraColor, width: 1.8, hold: 0.2)
+                    if bossState != .staggered { field.boss.flinch() }
+                    hitStopLeft = max(hitStopLeft, 0.035)
+                    Haptics.finisher()
+                    damageBoss(dmg)
+                }
+            }
             return
         }
 
@@ -1006,6 +1290,12 @@ final class GameController: NSObject, ObservableObject {
         field.player.triggerPunch(left: leftHand)
         field.spawnSpark(at: field.fistImpactPoint(left: leftHand), color: unit.auraColor, bossHit: true)
         if bossState != .staggered { field.boss.flinch() }
+        if punchCount % 4 == 0 {
+            field.spawnSlash(at: field.bossHeadPosition() + SCNVector3(0, -0.3, 0), color: unit.auraColor, angle: Float(punchCount % 3) * 0.7 - 0.7)
+        }
+        if punchCount % 8 == 0 {
+            hitStopLeft = max(hitStopLeft, 0.03)
+        }
 
         registerComboHit()
         if timeStopState.activeLeft > 0 {
@@ -1066,6 +1356,7 @@ final class GameController: NSObject, ObservableObject {
         ultimateTitle = ""
         synergyApplied = false
         refreshTimeStopVisual()
+        Haptics.stopRumble()
         field.shake(0.35)
         impactFlash = max(impactFlash, 0.6)
         if phase == .fighting {
@@ -1111,6 +1402,7 @@ final class GameController: NSObject, ObservableObject {
         field.shatterBreakable()
         hitStopLeft = 0.05
         Haptics.parry()
+        Haptics.finisher()
 
         let gold = UIColor(red: 1.0, green: 0.85, blue: 0.3, alpha: 1)
         field.spawnSpark(at: SCNVector3(mid.x, 1.45, mid.z), color: gold, bossHit: true)
@@ -1141,6 +1433,9 @@ final class GameController: NSObject, ObservableObject {
         impactFlash = 0.9
         field.shake(0.5)
         field.setDrama(1)
+        field.setCameraMode(.clash)
+        hitStopLeft = max(hitStopLeft, 0.04)
+        Haptics.startRumble(intensity: 0.85, duration: CombatRules.clashDuration)
         field.spawnDecal(text: "オラオラオラ!", at: SCNVector3(mid.x, 2.3, mid.z + 0.4), color: activeUnit.auraColor, width: 2.4, hold: 0.5)
         field.spawnDecal(text: "MUDA MUDA!", at: SCNVector3(mid.x, 1.35, mid.z + 0.5), color: UIColor(red: 1.0, green: 0.3, blue: 0.45, alpha: 1), width: 2.0, hold: 0.5)
         pushCallout(text: "CLASH!!", style: .clash, large: true)
@@ -1155,6 +1450,8 @@ final class GameController: NSObject, ObservableObject {
         let mid = (playerPos + bossPos) * 0.5
 
         field.setDrama(0)
+        field.setCameraMode(.normal)
+        Haptics.stopRumble()
         field.player.triggerPunch(left: true)
         field.player.triggerPunch(left: false)
         field.spawnSpark(at: SCNVector3(mid.x, 1.4, mid.z), color: UIColor(red: 1.0, green: 0.9, blue: 0.4, alpha: 1), bossHit: true)
@@ -1168,6 +1465,7 @@ final class GameController: NSObject, ObservableObject {
         registerComboHit()
         pushCallout(text: "CLASH WIN!!", style: .clash, large: true)
         Haptics.success()
+        Haptics.finisher()
 
         setBossState(.approach)
         damageBoss(dmg)
@@ -1182,6 +1480,8 @@ final class GameController: NSObject, ObservableObject {
         guard clash.active else { return }
         clash.finish()
         field.setDrama(0)
+        field.setCameraMode(.normal)
+        Haptics.stopRumble()
         field.boss.triggerPunch(left: true)
         field.boss.triggerPunch(left: false)
         let mid = (playerPos + bossPos) * 0.5
@@ -1222,20 +1522,48 @@ final class GameController: NSObject, ObservableObject {
 
     private func beginTelegraph(dist: Float, phase: Int) {
         setBossState(.telegraph)
-        let clashChance = phase >= 3 ? 3 : (phase == 2 ? 2 : 1)
-        let useClash = dist < CombatRules.bossClashRange && Int.random(in: 0..<4) < clashChance
-        if useClash {
-            bossAttack = .clash
+        let overHeaven = isBossOverHeaven
+        let roll = Int.random(in: 0..<100)
+        let attack: BossAttack
+        if phase >= 3 && overHeaven && roll < 40 {
+            attack = .ultimate
+        } else if phase >= 3 && roll < 26 {
+            attack = .ultimate
+        } else if dist < CombatRules.bossClashRange && roll < (phase >= 3 ? 64 : (phase == 2 ? 58 : 52)) {
+            attack = .clash
+        } else if phase >= 3 && roll < 78 {
+            attack = .rush
+        } else if phase >= 2 && roll < 90 {
+            attack = .knives
+        } else {
+            attack = .strike
+        }
+        bossAttack = attack
+        switch attack {
+        case .clash:
             bossTelegraphDuration = phase >= 3 ? 0.9 : (phase == 2 ? 1.0 : 1.1)
             bossTelegraphLabel = "RUSH CLASH!"
-        } else {
-            bossAttack = .strike
+        case .rush:
+            bossTelegraphDuration = CombatRules.bossRushTelegraph
+            bossTelegraphLabel = overHeaven ? "OVERWRITE DASH!" : "RUSH DASH!"
+        case .knives:
+            bossTelegraphDuration = CombatRules.bossKnifeTelegraph
+            bossTelegraphLabel = "KNIFE VOLLEY!"
+        case .ultimate:
+            bossTelegraphDuration = CombatRules.bossUltimateTelegraph
+            bossTelegraphLabel = overHeaven ? "REALITY OVERWRITE!" : "TIME STOP PUNISH!"
+        case .strike:
             bossTelegraphDuration = phase == 3 ? 0.72 : (phase == 2 ? 0.82 : CombatRules.bossStrikeTelegraph)
             bossTelegraphLabel = "HEAVY STRIKE"
         }
         bossTelegraphTotal = bossTelegraphDuration
         bossTelegraphRemaining = bossTelegraphDuration
         menacingTimer = 0
+        if attack == .ultimate {
+            let gold = UIColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 1)
+            field.spawnLightning(at: field.bossHeadPosition(), color: gold)
+            Haptics.startRumble(intensity: 0.55, duration: bossTelegraphDuration)
+        }
     }
 
     private func resolveTelegraphEnd() {
@@ -1245,6 +1573,8 @@ final class GameController: NSObject, ObservableObject {
         parryWindowOpen = false
         field.boss.windup = 0
         let red = UIColor(red: 1.0, green: 0.3, blue: 0.3, alpha: 1)
+        let gold = UIColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 1)
+        let green = UIColor(red: 0.25, green: 0.95, blue: 0.6, alpha: 1)
 
         switch bossAttack {
         case .strike:
@@ -1255,14 +1585,90 @@ final class GameController: NSObject, ObservableObject {
             if simd_distance(playerPos, bossPos) <= CombatRules.bossStrikeRange {
                 let bonus = bossPhase >= 3 ? 1.25 : 1.0
                 damagePlayer(CombatRules.bossStrikeDamage * bonus, source: "HIT")
+                Haptics.finisher()
             } else {
                 pushCallout(text: "DODGED", style: .hit, large: false)
             }
+
         case .clash:
             if simd_distance(playerPos, bossPos) <= CombatRules.bossClashRange + 0.3 && dodgeTime <= 0 {
                 startClash()
             } else {
                 setBossState(.recover)
+                pushCallout(text: "EVADED", style: .hit, large: false)
+            }
+
+        case .rush:
+            // Kakyoin's Emerald Barrier interrupts a boss dash that crosses the zone.
+            if barrierLeft > 0 {
+                let toBarrier = simd_distance(bossPos, barrierPos)
+                let toPlayer = simd_length(playerPos - bossPos)
+                if toBarrier < CombatRules.emeraldBarrierRadius + 1.0 && toPlayer > 1.4 {
+                    barrierLeft = 0
+                    field.clearBarrierZones()
+                    field.spawnBurst(at: SCNVector3(barrierPos.x, 1.0, barrierPos.z), color: green, bossHit: true)
+                    field.spawnDecal(text: "メメタァ", at: SCNVector3(barrierPos.x, 1.8, barrierPos.z), color: green, width: 1.8, hold: 0.3)
+                    pushCallout(text: "TRIPWIRE! BARRIER BREAK", style: .status, large: false)
+                    setBossState(.staggered)
+                    field.boss.stagger()
+                    hitStopLeft = max(hitStopLeft, 0.05)
+                    Haptics.parry()
+                    return
+                }
+            }
+            setBossState(.strike)
+            let toPlayer = playerPos - bossPos
+            let d = simd_length(toPlayer)
+            let dir = d > 0.001 ? simd_normalize(toPlayer) : SIMD3<Float>(0, 0, -1)
+            bossPos = clampArena(bossPos + dir * min(max(0, d - 1.05), 3.2))
+            field.boss.triggerPunch(left: true)
+            field.boss.triggerPunch(left: false)
+            field.spawnSpark(at: field.bossHeadPosition() + SCNVector3(0, -0.5, 0), color: red, bossHit: false)
+            field.spawnDecal(text: "ドドド", at: field.bossHeadPosition() + SCNVector3(0, 0.5, 0.3), color: red, width: 1.4, hold: 0.2)
+            hitStopLeft = max(hitStopLeft, 0.03)
+            if simd_distance(playerPos, bossPos) <= CombatRules.bossStrikeRange && dodgeTime <= 0 {
+                damagePlayer(CombatRules.bossRushDamage, source: "RUSH")
+            } else {
+                pushCallout(text: "SIDESTEP", style: .hit, large: false)
+            }
+
+        case .knives:
+            setBossState(.strike)
+            field.boss.triggerPunch(left: false)
+            let total = bossPhase >= 3 ? 7 : 5
+            for i in 0..<total {
+                let delay = Double(i) * 0.06
+                let spread = SIMD3<Float>(Float.random(in: -0.16...0.16), 0, Float.random(in: -0.12...0.12))
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    guard let self = self, self.phase == .fighting else { return }
+                    let target = self.playerPos + spread
+                    self.field.spawnProjectile(from: self.bossPos, to: target, color: gold, duration: 0.16) {
+                        self.field.spawnSpark(at: SCNVector3(target.x, 1.2, target.z), color: gold, bossHit: false)
+                        if self.phase == .fighting && self.dodgeTime <= 0 && self.ultimateLeft <= 0 {
+                            self.damagePlayer(CombatRules.bossKnifeDamage, source: "KNIFE")
+                        }
+                    }
+                }
+            }
+            Haptics.hit()
+
+        case .ultimate:
+            setBossState(.strike)
+            field.spawnLightning(at: SCNVector3(playerPos.x, 0.4, playerPos.z), color: gold)
+            field.spawnDecal(
+                text: isBossOverHeaven ? "無駄無駄無駄!" : "ロードローラー",
+                at: SCNVector3(playerPos.x, 2.2, playerPos.z + 0.3),
+                color: gold,
+                width: 2.8,
+                hold: 0.5
+            )
+            impactFlash = max(impactFlash, 0.55)
+            field.shake(0.6)
+            hitStopLeft = max(hitStopLeft, 0.06)
+            Haptics.finisher()
+            if dodgeTime <= 0 {
+                damagePlayer(CombatRules.bossUltimateDamage, source: isBossOverHeaven ? "OVERWRITE" : "TIME STOP")
+            } else {
                 pushCallout(text: "EVADED", style: .hit, large: false)
             }
         }
@@ -1527,6 +1933,7 @@ final class GameController: NSObject, ObservableObject {
         let burst = queuedDamage
         queuedDamage = 0
         pushCallout(text: "TIME RESUMES!", style: .timeStop, large: false)
+        Haptics.stopRumble()
         guard burst > 0, phase == .fighting else { return }
         impactFlash = 1.0
         field.shake(0.5)
@@ -1536,6 +1943,7 @@ final class GameController: NSObject, ObservableObject {
         field.spawnDecal(text: "オラオラオラ!", at: SCNVector3(mid.x, 2.3, mid.z + 0.4), color: activeUnit.auraColor, width: 2.8, hold: 0.5)
         pushCallout(text: "QUEUED ×\(Int(burst.rounded()))", style: .ora, large: true)
         Haptics.clash()
+        Haptics.finisher()
         damageBoss(burst)
     }
 
@@ -1555,7 +1963,9 @@ final class GameController: NSObject, ObservableObject {
         bossTelegraphLabel = ""
         field.boss.collapse()
         field.setDrama(0)
+        field.setCameraMode(.victory)
         field.setTimeStop(false)
+        Haptics.stopRumble()
         impactFlash = 1.0
         field.shake(0.5)
         hitStopLeft = 0.1
@@ -1610,13 +2020,16 @@ final class GameController: NSObject, ObservableObject {
         queuedDamage = 0
         setBossState(.recover)
         field.setDrama(0)
+        field.setCameraMode(.normal)
         field.setTimeStop(false)
+        Haptics.stopRumble()
         field.shake(0.4)
         rewardLines = ["The squad fell. Upgrade your Stand Disk and try again."]
         Haptics.failure()
     }
 
     private func cancelOngoingActions() {
+        Haptics.stopRumble()
         oraHeld = false
         oraAccum = 0
         parryWindowOpen = false

@@ -1,9 +1,12 @@
 import Foundation
 import UIKit
 import GameController
+import CoreHaptics
 
 // MARK: - Haptic feedback
 
+/// Tactile feedback: light tap on jabs, heavy thud on parries / finishers and a sustained
+/// Core Haptics rumble during clashes and Time Stop.
 enum Haptics {
     static var enabled = true
 
@@ -13,9 +16,31 @@ enum Haptics {
     private static let rigid = UIImpactFeedbackGenerator(style: .rigid)
     private static let notifier = UINotificationFeedbackGenerator()
 
+    private static var engine: CHHapticEngine?
+    private static var continuousPlayer: CHHapticAdvancedPatternPlayer?
+
+    private static func ensureEngine() -> CHHapticEngine? {
+        guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return nil }
+        if let existing = engine { return existing }
+        do {
+            let created = try CHHapticEngine()
+            created.isAutoShutdownEnabled = true
+            created.stoppedHandler = { _ in
+                continuousPlayer = nil
+            }
+            created.resetHandler = { [weak created] in
+                try? created?.start()
+            }
+            engine = created
+            return created
+        } catch {
+            return nil
+        }
+    }
+
     static func tap() {
         guard enabled else { return }
-        light.impactOccurred(intensity: 0.6)
+        light.impactOccurred(intensity: 0.55)
     }
 
     static func hit() {
@@ -31,6 +56,15 @@ enum Haptics {
     static func parry() {
         guard enabled else { return }
         rigid.impactOccurred(intensity: 1.0)
+    }
+
+    /// Heavy thud for finishers and telegraphed boss slams.
+    static func finisher() {
+        guard enabled else { return }
+        heavy.impactOccurred(intensity: 1.0)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) {
+            if enabled { rigid.impactOccurred(intensity: 0.9) }
+        }
     }
 
     static func success() {
@@ -49,6 +83,38 @@ enum Haptics {
         heavy.prepare()
         rigid.prepare()
         notifier.prepare()
+        _ = ensureEngine()
+    }
+
+    /// Starts a sustained rumble (clash QTE, Time Stop, Over Heaven ultimates).
+    static func startRumble(intensity: Float = 0.7, duration: Double = 2.5) {
+        guard enabled, let engine = ensureEngine() else { return }
+        stopRumble()
+        do {
+            try engine.start()
+            let event = CHHapticEvent(
+                eventType: .hapticContinuous,
+                parameters: [
+                    CHHapticEventParameter(parameterID: .hapticIntensity, value: min(1, max(0, intensity))),
+                    CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.35)
+                ],
+                relativeTime: 0,
+                duration: duration
+            )
+            let rumble = try CHHapticPattern(events: [event], parameters: [])
+            let player = try engine.makeAdvancedPlayer(with: rumble)
+            try player.start(atTime: CHHapticTimeImmediate)
+            continuousPlayer = player
+        } catch {
+            continuousPlayer = nil
+        }
+    }
+
+    static func stopRumble() {
+        if let player = continuousPlayer {
+            try? player.stop(atTime: CHHapticTimeImmediate)
+        }
+        continuousPlayer = nil
     }
 }
 
