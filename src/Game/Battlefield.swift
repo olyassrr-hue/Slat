@@ -512,31 +512,1181 @@ enum CameraMode {
     case victory
 }
 
-// MARK: - Fighter animation states
 
-enum FighterAnim: Equatable {
-    case idle
-    case walk
-    case dash
-    case sidestep
-    case light
-    case medium
-    case heavy
-    case flourish
-    case barrage
-    case block
-    case guardCrush
-    case hitstun
-    case ko
-    case victory
-    case hha
-    case gha
+// MARK: - Skeleton runtime (applies poses to the auto-generated bones)
+
+/// Applies `FighterPose` values to the skeleton bones of one loaded model.
+final class SkeletonRig {
+    let bones: [SCNNode]
+    let restLocal: [SIMD3<Float>]
+    let restDir: [SIMD3<Float>]
+    let height: Float
+
+    init(model: LoadedModel) {
+        self.bones = model.bones
+        self.restLocal = model.restLocal
+        self.restDir = model.restDirections
+        self.height = model.height
+    }
+
+    var handLeftBone: SCNNode { bones[RigBone.handL.rawValue] }
+    var handRightBone: SCNNode { bones[RigBone.handR.rawValue] }
+    var headBone: SCNNode { bones[RigBone.head.rawValue] }
+
+    static func eulerQuat(_ e: SIMD3<Float>) -> simd_quatf {
+        let qx = simd_quatf(angle: e.x, axis: SIMD3<Float>(1, 0, 0))
+        let qy = simd_quatf(angle: e.y, axis: SIMD3<Float>(0, 1, 0))
+        let qz = simd_quatf(angle: e.z, axis: SIMD3<Float>(0, 0, 1))
+        return simd_mul(simd_mul(qy, qx), qz)
+    }
+
+    /// Shortest-arc rotation that turns direction `a` into direction `b`.
+    static func arc(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> simd_quatf {
+        let la = simd_length(a)
+        let lb = simd_length(b)
+        guard la > 0.00001, lb > 0.00001 else { return simd_quatf(ix: 0, iy: 0, iz: 0, r: 1) }
+        let x = a / la
+        let y = b / lb
+        let d = simd_dot(x, y)
+        if d > 0.99999 { return simd_quatf(ix: 0, iy: 0, iz: 0, r: 1) }
+        if d < -0.99999 {
+            var axis = simd_cross(x, SIMD3<Float>(0, 1, 0))
+            if simd_length(axis) < 0.01 { axis = simd_cross(x, SIMD3<Float>(1, 0, 0)) }
+            return simd_quatf(angle: .pi, axis: simd_normalize(axis))
+        }
+        let c = simd_cross(x, y)
+        let w = 1 + d
+        let l = sqrt(simd_length_squared(c) + w * w)
+        return simd_quatf(ix: c.x / l, iy: c.y / l, iz: c.z / l, r: w / l)
+    }
+
+    func apply(_ pose: FighterPose) {
+        let H = height
+        let b = bones
+        b[RigBone.pelvis.rawValue].simdPosition = restLocal[RigBone.pelvis.rawValue] + pose[.offset] * H
+        b[RigBone.pelvis.rawValue].simdOrientation = SkeletonRig.eulerQuat(pose[.pelvis])
+        b[RigBone.spine.rawValue].simdOrientation = SkeletonRig.eulerQuat(pose[.spine])
+        b[RigBone.chest.rawValue].simdOrientation = SkeletonRig.eulerQuat(pose[.chest])
+        b[RigBone.neck.rawValue].simdOrientation = SkeletonRig.eulerQuat(pose[.neck])
+        b[RigBone.head.rawValue].simdOrientation = SkeletonRig.eulerQuat(pose[.head])
+        b[RigBone.shoulderL.rawValue].simdOrientation = SkeletonRig.eulerQuat(pose[.shoulderL])
+        b[RigBone.shoulderR.rawValue].simdOrientation = SkeletonRig.eulerQuat(pose[.shoulderR])
+
+        let upperL = SkeletonRig.arc(restDir[RigRestDir.armUpperL.rawValue], pose[.armUpperL])
+        b[RigBone.upperArmL.rawValue].simdOrientation = upperL
+        let foreLocalL = simd_act(simd_inverse(upperL), pose[.armForeL])
+        b[RigBone.forearmL.rawValue].simdOrientation = SkeletonRig.arc(restDir[RigRestDir.armForeL.rawValue], foreLocalL)
+        b[RigBone.handL.rawValue].simdOrientation = SkeletonRig.eulerQuat(pose[.handL])
+
+        let upperR = SkeletonRig.arc(restDir[RigRestDir.armUpperR.rawValue], pose[.armUpperR])
+        b[RigBone.upperArmR.rawValue].simdOrientation = upperR
+        let foreLocalR = simd_act(simd_inverse(upperR), pose[.armForeR])
+        b[RigBone.forearmR.rawValue].simdOrientation = SkeletonRig.arc(restDir[RigRestDir.armForeR.rawValue], foreLocalR)
+        b[RigBone.handR.rawValue].simdOrientation = SkeletonRig.eulerQuat(pose[.handR])
+
+        let thighL = SkeletonRig.arc(restDir[RigRestDir.thighL.rawValue], pose[.thighL])
+        b[RigBone.thighL.rawValue].simdOrientation = thighL
+        let shinLocalL = simd_act(simd_inverse(thighL), pose[.shinL])
+        let shinL = SkeletonRig.arc(restDir[RigRestDir.shinL.rawValue], shinLocalL)
+        b[RigBone.shinL.rawValue].simdOrientation = shinL
+        b[RigBone.footL.rawValue].simdOrientation = simd_mul(simd_inverse(simd_mul(thighL, shinL)), SkeletonRig.eulerQuat(pose[.footLWorld]))
+
+        let thighR = SkeletonRig.arc(restDir[RigRestDir.thighR.rawValue], pose[.thighR])
+        b[RigBone.thighR.rawValue].simdOrientation = thighR
+        let shinLocalR = simd_act(simd_inverse(thighR), pose[.shinR])
+        let shinR = SkeletonRig.arc(restDir[RigRestDir.shinR.rawValue], shinLocalR)
+        b[RigBone.shinR.rawValue].simdOrientation = shinR
+        b[RigBone.footR.rawValue].simdOrientation = simd_mul(simd_inverse(simd_mul(thighR, shinR)), SkeletonRig.eulerQuat(pose[.footRWorld]))
+    }
 }
 
-// MARK: - Animated fighter rig (real GLB models + procedural animation)
+// MARK: - Pose model
 
-/// One fighter: GLB body and Stand from `ModelCache`, driven by embedded GLB clips
-/// (when the file has them) plus a procedural fighting-game animation system.
+/// A full-body pose: bone Euler angles plus direction targets for the 2-bone arm and leg chains.
+/// Directions are given in the parent bone's rest frame (arms: chest frame, legs: pelvis frame).
+struct FighterPose {
+    enum Field: Int, CaseIterable {
+        case offset, pelvis, spine, chest, neck, head, shoulderL, shoulderR
+        case armUpperL, armForeL, armUpperR, armForeR, handL, handR
+        case thighL, shinL, thighR, shinR, footLWorld, footRWorld
+    }
+
+    static let fieldCount = Field.allCases.count
+    var v: [SIMD3<Float>]
+
+    init() {
+        v = [SIMD3<Float>](repeating: SIMD3<Float>(repeating: 0), count: FighterPose.fieldCount)
+        self[.armUpperL] = SIMD3<Float>(1, 0, 0)
+        self[.armForeL] = SIMD3<Float>(1, 0, 0)
+        self[.armUpperR] = SIMD3<Float>(-1, 0, 0)
+        self[.armForeR] = SIMD3<Float>(-1, 0, 0)
+        self[.thighL] = SIMD3<Float>(0, -1, 0)
+        self[.shinL] = SIMD3<Float>(0, -1, 0)
+        self[.thighR] = SIMD3<Float>(0, -1, 0)
+        self[.shinR] = SIMD3<Float>(0, -1, 0)
+    }
+
+    init(raw: [SIMD3<Float>]) { v = raw }
+
+    subscript(_ f: Field) -> SIMD3<Float> {
+        get { v[f.rawValue] }
+        set { v[f.rawValue] = newValue }
+    }
+
+    static func make(_ build: (inout FighterPose) -> Void) -> FighterPose {
+        var p = FighterPose()
+        build(&p)
+        return p
+    }
+
+    static func blend(_ a: FighterPose, _ b: FighterPose, _ t: Float) -> FighterPose {
+        let k = max(0, min(1, t))
+        var out = FighterPose(raw: a.v)
+        for i in 0..<fieldCount { out.v[i] = a.v[i] + (b.v[i] - a.v[i]) * k }
+        return out
+    }
+
+    mutating func blend(_ other: FighterPose, _ t: Float) {
+        self = FighterPose.blend(self, other, t)
+    }
+
+    /// Mirrors the pose across the character's center line (left <-> right).
+    func mirrored() -> FighterPose {
+        var m = FighterPose(raw: v)
+        let o = self[.offset]
+        m[.offset] = SIMD3<Float>(-o.x, o.y, o.z)
+        for f in [Field.pelvis, .spine, .chest, .neck, .head, .shoulderL, .shoulderR, .handL, .handR, .footLWorld, .footRWorld] {
+            let e = self[f]
+            m[f] = SIMD3<Float>(e.x, -e.y, -e.z)
+        }
+        let shl = m[.shoulderL]
+        m[.shoulderL] = m[.shoulderR]
+        m[.shoulderR] = shl
+        let hl = m[.handL]
+        m[.handL] = m[.handR]
+        m[.handR] = hl
+        let fl = m[.footLWorld]
+        m[.footLWorld] = m[.footRWorld]
+        m[.footRWorld] = fl
+        func negX(_ d: SIMD3<Float>) -> SIMD3<Float> { SIMD3<Float>(-d.x, d.y, d.z) }
+        let aUL = negX(self[.armUpperR])
+        let aUR = negX(self[.armUpperL])
+        let aFL = negX(self[.armForeR])
+        let aFR = negX(self[.armForeL])
+        let tL = negX(self[.thighR])
+        let tR = negX(self[.thighL])
+        let sL = negX(self[.shinR])
+        let sR = negX(self[.shinL])
+        m[.armUpperL] = aUL
+        m[.armUpperR] = aUR
+        m[.armForeL] = aFL
+        m[.armForeR] = aFR
+        m[.thighL] = tL
+        m[.thighR] = tR
+        m[.shinL] = sL
+        m[.shinR] = sR
+        return m
+    }
+}
+
+private struct PoseKey {
+    let t: Float
+    let pose: FighterPose
+}
+
+private func poseKey(_ t: Float, _ pose: FighterPose) -> PoseKey {
+    PoseKey(t: t, pose: pose)
+}
+
+/// Samples a keyframe track with smoothstep easing between keys.
+private func samplePose(_ keys: [PoseKey], _ p: Float) -> FighterPose {
+    guard let first = keys.first, let last = keys.last else { return FighterPose() }
+    if p <= first.t { return first.pose }
+    if p >= last.t { return last.pose }
+    for i in 0..<(keys.count - 1) {
+        let a = keys[i]
+        let b = keys[i + 1]
+        if p <= b.t {
+            let span = max(0.0001, b.t - a.t)
+            let raw = (p - a.t) / span
+            let k = raw * raw * (3 - 2 * raw)
+            return FighterPose.blend(a.pose, b.pose, k)
+        }
+    }
+    return last.pose
+}
+
+private func smoothStep(_ x: Float) -> Float {
+    let c = max(0, min(1, x))
+    return c * c * (3 - 2 * c)
+}
+
+/// Envelope: 0 -> 1 over `rise`, stays 1 until `hold`, back to 0 at `fall`.
+private func bell(_ x: Float, rise: Float, hold: Float, fall: Float) -> Float {
+    if x <= 0 || x >= fall { return 0 }
+    if x < rise { return smoothStep(x / rise) }
+    if x <= hold { return 1 }
+    return 1 - smoothStep((x - hold) / max(0.0001, fall - hold))
+}
+
+// MARK: - Animation styles and pose library
+
+enum FighterStyle {
+    case brawler, fencer, kicker, vampire, regal, standStar, standChariot, standHierophant, standWorld
+
+    var isStand: Bool {
+        switch self {
+        case .brawler, .fencer, .kicker, .vampire, .regal: return false
+        default: return true
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .brawler: return "brawler"
+        case .fencer: return "fencer"
+        case .kicker: return "kicker"
+        case .vampire: return "vampire"
+        case .regal: return "regal"
+        case .standStar: return "standStar"
+        case .standChariot: return "standChariot"
+        case .standHierophant: return "standHierophant"
+        case .standWorld: return "standWorld"
+        }
+    }
+
+    static func body(for key: String) -> FighterStyle {
+        switch key {
+        case "jotaro": return .brawler
+        case "polnareff": return .fencer
+        case "kakyoin": return .kicker
+        case "dio": return .vampire
+        case "dio_over_heaven": return .regal
+        default: return .brawler
+        }
+    }
+
+    static func stand(for key: String) -> FighterStyle {
+        switch key {
+        case "jotaro": return .standStar
+        case "polnareff": return .standChariot
+        case "kakyoin": return .standHierophant
+        case "dio_over_heaven": return .standWorld
+        default: return .standStar
+        }
+    }
+}
+
+/// Key poses fitted to the auto-generated skeleton (normalized: height units, facing +Z).
+enum FighterPoses {
+    /// Neutral guard stance: lead left foot forward, left fist up, right fist by the chin.
+    static let stance = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.020, 0.000)
+        p[.pelvis] = SIMD3<Float>(0.050, -0.300, 0.000)
+        p[.spine] = SIMD3<Float>(0.070, 0.060, 0.000)
+        p[.chest] = SIMD3<Float>(0.050, 0.160, 0.000)
+        p[.neck] = SIMD3<Float>(-0.040, 0.030, 0.000)
+        p[.head] = SIMD3<Float>(-0.050, 0.080, 0.000)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, -0.050)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, 0.050)
+        p[.armUpperL] = SIMD3<Float>(0.280, -0.720, 0.500)
+        p[.armForeL] = SIMD3<Float>(-0.180, 0.520, 0.820)
+        p[.armUpperR] = SIMD3<Float>(-0.280, -0.820, 0.150)
+        p[.armForeR] = SIMD3<Float>(0.050, 0.420, 0.860)
+        p[.thighL] = SIMD3<Float>(0.160, -0.880, 0.360)
+        p[.shinL] = SIMD3<Float>(0.030, -0.960, -0.200)
+        p[.thighR] = SIMD3<Float>(-0.160, -0.900, -0.300)
+        p[.shinR] = SIMD3<Float>(-0.020, -0.920, -0.340)
+        p[.footLWorld] = SIMD3<Float>(0.050, 0.100, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.120, -0.300, 0.000)
+    }
+
+    /// fencerStance
+    static let fencerStance = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.020, 0.000)
+        p[.pelvis] = SIMD3<Float>(0.040, -0.550, 0.000)
+        p[.spine] = SIMD3<Float>(0.050, 0.180, 0.000)
+        p[.chest] = SIMD3<Float>(0.040, 0.400, 0.000)
+        p[.neck] = SIMD3<Float>(-0.030, -0.020, 0.000)
+        p[.head] = SIMD3<Float>(-0.040, 0.050, 0.000)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, -0.040)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, 0.040)
+        p[.armUpperL] = SIMD3<Float>(0.100, -0.380, 0.920)
+        p[.armForeL] = SIMD3<Float>(-0.040, 0.060, 0.990)
+        p[.armUpperR] = SIMD3<Float>(-0.520, -0.620, -0.320)
+        p[.armForeR] = SIMD3<Float>(0.120, 0.280, 0.950)
+        p[.thighL] = SIMD3<Float>(0.100, -0.860, 0.480)
+        p[.shinL] = SIMD3<Float>(0.020, -0.970, -0.160)
+        p[.thighR] = SIMD3<Float>(-0.200, -0.880, -0.400)
+        p[.shinR] = SIMD3<Float>(-0.020, -0.920, -0.360)
+        p[.footLWorld] = SIMD3<Float>(0.040, 0.250, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.100, -0.450, 0.000)
+    }
+
+    /// jabL
+    static let jabL = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.030, 0.020)
+        p[.pelvis] = SIMD3<Float>(0.080, -0.420, 0.000)
+        p[.spine] = SIMD3<Float>(0.080, 0.080, 0.000)
+        p[.chest] = SIMD3<Float>(0.060, 0.320, 0.000)
+        p[.neck] = SIMD3<Float>(-0.040, 0.030, 0.000)
+        p[.head] = SIMD3<Float>(-0.050, 0.080, 0.000)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, 0.100)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, 0.050)
+        p[.armUpperL] = SIMD3<Float>(0.060, -0.060, 0.990)
+        p[.armForeL] = SIMD3<Float>(0.000, -0.020, 1.000)
+        p[.armUpperR] = SIMD3<Float>(-0.240, -0.800, 0.120)
+        p[.armForeR] = SIMD3<Float>(0.060, 0.450, 0.860)
+        p[.thighL] = SIMD3<Float>(0.160, -0.880, 0.360)
+        p[.shinL] = SIMD3<Float>(0.030, -0.960, -0.200)
+        p[.thighR] = SIMD3<Float>(-0.160, -0.900, -0.300)
+        p[.shinR] = SIMD3<Float>(-0.020, -0.920, -0.340)
+        p[.footLWorld] = SIMD3<Float>(0.050, 0.100, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.120, -0.300, 0.000)
+    }
+
+    /// jabR
+    static let jabR = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.030, 0.020)
+        p[.pelvis] = SIMD3<Float>(0.080, 0.420, 0.000)
+        p[.spine] = SIMD3<Float>(0.080, -0.080, 0.000)
+        p[.chest] = SIMD3<Float>(0.060, -0.320, 0.000)
+        p[.neck] = SIMD3<Float>(-0.040, -0.030, 0.000)
+        p[.head] = SIMD3<Float>(-0.050, -0.080, 0.000)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, -0.050)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, -0.100)
+        p[.armUpperL] = SIMD3<Float>(0.240, -0.800, 0.120)
+        p[.armForeL] = SIMD3<Float>(-0.060, 0.450, 0.860)
+        p[.armUpperR] = SIMD3<Float>(-0.060, -0.060, 0.990)
+        p[.armForeR] = SIMD3<Float>(-0.000, -0.020, 1.000)
+        p[.thighL] = SIMD3<Float>(0.160, -0.900, -0.300)
+        p[.shinL] = SIMD3<Float>(0.020, -0.920, -0.340)
+        p[.thighR] = SIMD3<Float>(-0.160, -0.880, 0.360)
+        p[.shinR] = SIMD3<Float>(-0.030, -0.960, -0.200)
+        p[.footLWorld] = SIMD3<Float>(0.120, 0.300, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.050, -0.100, 0.000)
+    }
+
+    /// crossR
+    static let crossR = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.030, 0.030)
+        p[.pelvis] = SIMD3<Float>(0.080, 0.280, 0.000)
+        p[.spine] = SIMD3<Float>(0.080, 0.100, 0.000)
+        p[.chest] = SIMD3<Float>(0.060, 0.360, 0.000)
+        p[.neck] = SIMD3<Float>(-0.040, 0.030, 0.000)
+        p[.head] = SIMD3<Float>(-0.050, 0.080, 0.000)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, -0.050)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, -0.140)
+        p[.armUpperL] = SIMD3<Float>(0.260, -0.740, 0.450)
+        p[.armForeL] = SIMD3<Float>(-0.150, 0.500, 0.850)
+        p[.armUpperR] = SIMD3<Float>(-0.050, -0.050, 0.990)
+        p[.armForeR] = SIMD3<Float>(0.000, 0.000, 1.000)
+        p[.thighL] = SIMD3<Float>(0.160, -0.880, 0.360)
+        p[.shinL] = SIMD3<Float>(0.030, -0.960, -0.200)
+        p[.thighR] = SIMD3<Float>(-0.160, -0.900, -0.300)
+        p[.shinR] = SIMD3<Float>(-0.020, -0.920, -0.340)
+        p[.footLWorld] = SIMD3<Float>(0.050, 0.100, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.120, -0.300, 0.000)
+    }
+
+    /// crossL
+    static let crossL = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.030, 0.030)
+        p[.pelvis] = SIMD3<Float>(0.080, -0.280, 0.000)
+        p[.spine] = SIMD3<Float>(0.080, -0.100, 0.000)
+        p[.chest] = SIMD3<Float>(0.060, -0.360, 0.000)
+        p[.neck] = SIMD3<Float>(-0.040, -0.030, 0.000)
+        p[.head] = SIMD3<Float>(-0.050, -0.080, 0.000)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, 0.140)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, 0.050)
+        p[.armUpperL] = SIMD3<Float>(0.050, -0.050, 0.990)
+        p[.armForeL] = SIMD3<Float>(-0.000, 0.000, 1.000)
+        p[.armUpperR] = SIMD3<Float>(-0.260, -0.740, 0.450)
+        p[.armForeR] = SIMD3<Float>(0.150, 0.500, 0.850)
+        p[.thighL] = SIMD3<Float>(0.160, -0.900, -0.300)
+        p[.shinL] = SIMD3<Float>(0.020, -0.920, -0.340)
+        p[.thighR] = SIMD3<Float>(-0.160, -0.880, 0.360)
+        p[.shinR] = SIMD3<Float>(-0.030, -0.960, -0.200)
+        p[.footLWorld] = SIMD3<Float>(0.120, 0.300, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.050, -0.100, 0.000)
+    }
+
+    /// hookWind
+    static let hookWind = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.040, -0.020)
+        p[.pelvis] = SIMD3<Float>(0.100, 0.420, 0.000)
+        p[.spine] = SIMD3<Float>(0.080, 0.100, 0.000)
+        p[.chest] = SIMD3<Float>(0.060, 0.340, -0.100)
+        p[.neck] = SIMD3<Float>(-0.040, 0.030, 0.000)
+        p[.head] = SIMD3<Float>(-0.050, 0.080, 0.000)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, -0.050)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, 0.100)
+        p[.armUpperL] = SIMD3<Float>(0.300, -0.650, 0.600)
+        p[.armForeL] = SIMD3<Float>(-0.100, 0.550, 0.800)
+        p[.armUpperR] = SIMD3<Float>(-0.720, -0.220, -0.650)
+        p[.armForeR] = SIMD3<Float>(0.200, 0.360, 0.910)
+        p[.thighL] = SIMD3<Float>(0.160, -0.880, 0.360)
+        p[.shinL] = SIMD3<Float>(0.030, -0.960, -0.200)
+        p[.thighR] = SIMD3<Float>(-0.160, -0.900, -0.300)
+        p[.shinR] = SIMD3<Float>(-0.020, -0.920, -0.340)
+        p[.footLWorld] = SIMD3<Float>(0.050, 0.100, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.120, -0.300, 0.000)
+    }
+
+    /// hookHit
+    static let hookHit = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.030, 0.050)
+        p[.pelvis] = SIMD3<Float>(0.070, -0.420, 0.000)
+        p[.spine] = SIMD3<Float>(0.080, -0.040, 0.000)
+        p[.chest] = SIMD3<Float>(0.070, -0.300, 0.120)
+        p[.neck] = SIMD3<Float>(-0.040, 0.030, 0.000)
+        p[.head] = SIMD3<Float>(-0.050, 0.080, 0.000)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, -0.050)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, -0.180)
+        p[.armUpperL] = SIMD3<Float>(0.240, -0.780, 0.360)
+        p[.armForeL] = SIMD3<Float>(-0.100, 0.550, 0.800)
+        p[.armUpperR] = SIMD3<Float>(0.900, -0.050, 0.430)
+        p[.armForeR] = SIMD3<Float>(0.850, 0.300, 0.430)
+        p[.thighL] = SIMD3<Float>(0.140, -0.860, 0.420)
+        p[.shinL] = SIMD3<Float>(0.030, -0.970, -0.180)
+        p[.thighR] = SIMD3<Float>(-0.140, -0.840, -0.460)
+        p[.shinR] = SIMD3<Float>(-0.030, -0.930, -0.340)
+        p[.footLWorld] = SIMD3<Float>(0.050, 0.100, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.140, -0.320, 0.000)
+    }
+
+    /// kickWind
+    static let kickWind = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.030, -0.020)
+        p[.pelvis] = SIMD3<Float>(0.000, 0.120, 0.000)
+        p[.spine] = SIMD3<Float>(0.020, 0.050, 0.000)
+        p[.chest] = SIMD3<Float>(0.020, 0.100, 0.000)
+        p[.neck] = SIMD3<Float>(-0.040, 0.030, 0.000)
+        p[.head] = SIMD3<Float>(-0.050, 0.080, 0.000)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, -0.050)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, 0.050)
+        p[.armUpperL] = SIMD3<Float>(0.300, -0.600, 0.550)
+        p[.armForeL] = SIMD3<Float>(-0.200, 0.550, 0.800)
+        p[.armUpperR] = SIMD3<Float>(-0.300, -0.750, 0.200)
+        p[.armForeR] = SIMD3<Float>(0.050, 0.450, 0.850)
+        p[.thighL] = SIMD3<Float>(0.120, -0.940, 0.120)
+        p[.shinL] = SIMD3<Float>(0.020, -0.990, 0.020)
+        p[.thighR] = SIMD3<Float>(-0.180, -0.620, 0.300)
+        p[.shinR] = SIMD3<Float>(-0.040, -0.960, -0.280)
+        p[.footLWorld] = SIMD3<Float>(0.050, 0.100, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.200, -0.200, 0.000)
+    }
+
+    /// kickHit
+    static let kickHit = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.010, 0.000)
+        p[.pelvis] = SIMD3<Float>(0.020, -0.150, 0.120)
+        p[.spine] = SIMD3<Float>(0.000, 0.060, 0.000)
+        p[.chest] = SIMD3<Float>(-0.040, 0.150, 0.000)
+        p[.neck] = SIMD3<Float>(-0.040, 0.030, 0.000)
+        p[.head] = SIMD3<Float>(-0.050, 0.080, 0.000)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, -0.050)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, 0.050)
+        p[.armUpperL] = SIMD3<Float>(0.600, -0.550, -0.300)
+        p[.armForeL] = SIMD3<Float>(0.300, -0.300, 0.850)
+        p[.armUpperR] = SIMD3<Float>(-0.550, -0.550, 0.200)
+        p[.armForeR] = SIMD3<Float>(-0.200, 0.300, 0.900)
+        p[.thighL] = SIMD3<Float>(0.100, -0.960, 0.200)
+        p[.shinL] = SIMD3<Float>(0.020, -0.990, 0.050)
+        p[.thighR] = SIMD3<Float>(0.050, -0.050, 0.990)
+        p[.shinR] = SIMD3<Float>(0.020, 0.350, 0.940)
+        p[.footLWorld] = SIMD3<Float>(0.050, 0.100, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.200, 0.000, 0.000)
+    }
+
+    /// kickMid
+    static let kickMid = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.020, 0.000)
+        p[.pelvis] = SIMD3<Float>(0.040, -0.250, 0.080)
+        p[.spine] = SIMD3<Float>(0.040, 0.080, 0.000)
+        p[.chest] = SIMD3<Float>(0.020, 0.220, 0.000)
+        p[.neck] = SIMD3<Float>(-0.040, 0.030, 0.000)
+        p[.head] = SIMD3<Float>(-0.050, 0.080, 0.000)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, -0.050)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, 0.050)
+        p[.armUpperL] = SIMD3<Float>(0.450, -0.620, 0.300)
+        p[.armForeL] = SIMD3<Float>(0.000, 0.450, 0.880)
+        p[.armUpperR] = SIMD3<Float>(-0.450, -0.620, 0.300)
+        p[.armForeR] = SIMD3<Float>(0.000, 0.450, 0.880)
+        p[.thighL] = SIMD3<Float>(0.120, -0.940, 0.240)
+        p[.shinL] = SIMD3<Float>(0.020, -0.980, -0.050)
+        p[.thighR] = SIMD3<Float>(0.020, -0.280, 0.960)
+        p[.shinR] = SIMD3<Float>(0.020, 0.080, 0.990)
+        p[.footLWorld] = SIMD3<Float>(0.050, 0.100, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.250, 0.000, 0.000)
+    }
+
+    /// spinKick
+    static let spinKick = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.010, 0.000)
+        p[.pelvis] = SIMD3<Float>(0.040, -0.200, 0.050)
+        p[.spine] = SIMD3<Float>(0.020, 0.100, 0.000)
+        p[.chest] = SIMD3<Float>(0.020, 0.250, 0.000)
+        p[.neck] = SIMD3<Float>(-0.040, 0.030, 0.000)
+        p[.head] = SIMD3<Float>(-0.050, 0.080, 0.000)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, -0.050)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, 0.050)
+        p[.armUpperL] = SIMD3<Float>(0.720, -0.420, -0.250)
+        p[.armForeL] = SIMD3<Float>(0.550, -0.250, 0.750)
+        p[.armUpperR] = SIMD3<Float>(-0.700, -0.450, 0.100)
+        p[.armForeR] = SIMD3<Float>(-0.450, -0.150, 0.850)
+        p[.thighL] = SIMD3<Float>(0.100, -0.970, 0.120)
+        p[.shinL] = SIMD3<Float>(0.020, -0.990, 0.000)
+        p[.thighR] = SIMD3<Float>(0.100, 0.050, 0.980)
+        p[.shinR] = SIMD3<Float>(0.020, 0.420, 0.900)
+        p[.footLWorld] = SIMD3<Float>(0.050, 0.100, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.250, 0.000, 0.000)
+    }
+
+    /// blockPose
+    static let blockPose = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.030, 0.000)
+        p[.pelvis] = SIMD3<Float>(0.080, -0.220, 0.000)
+        p[.spine] = SIMD3<Float>(0.120, 0.050, 0.000)
+        p[.chest] = SIMD3<Float>(0.120, 0.100, 0.000)
+        p[.neck] = SIMD3<Float>(0.080, 0.000, 0.000)
+        p[.head] = SIMD3<Float>(0.070, 0.050, 0.000)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, -0.120)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, 0.120)
+        p[.armUpperL] = SIMD3<Float>(0.220, -0.420, 0.870)
+        p[.armForeL] = SIMD3<Float>(-0.380, 0.800, 0.460)
+        p[.armUpperR] = SIMD3<Float>(-0.220, -0.420, 0.870)
+        p[.armForeR] = SIMD3<Float>(0.380, 0.800, 0.460)
+        p[.thighL] = SIMD3<Float>(0.160, -0.870, 0.400)
+        p[.shinL] = SIMD3<Float>(0.020, -0.950, -0.260)
+        p[.thighR] = SIMD3<Float>(-0.160, -0.880, -0.360)
+        p[.shinR] = SIMD3<Float>(-0.020, -0.920, -0.360)
+        p[.footLWorld] = SIMD3<Float>(0.060, 0.100, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.120, -0.300, 0.000)
+    }
+
+    /// crushPose
+    static let crushPose = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.020, 0.000)
+        p[.pelvis] = SIMD3<Float>(0.100, 0.100, 0.060)
+        p[.spine] = SIMD3<Float>(0.160, 0.000, 0.050)
+        p[.chest] = SIMD3<Float>(0.180, 0.000, 0.050)
+        p[.neck] = SIMD3<Float>(0.100, 0.000, 0.000)
+        p[.head] = SIMD3<Float>(0.060, 0.000, 0.050)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, 0.100)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, -0.100)
+        p[.armUpperL] = SIMD3<Float>(0.620, -0.680, 0.280)
+        p[.armForeL] = SIMD3<Float>(0.420, -0.550, 0.720)
+        p[.armUpperR] = SIMD3<Float>(-0.620, -0.680, 0.280)
+        p[.armForeR] = SIMD3<Float>(-0.420, -0.550, 0.720)
+        p[.thighL] = SIMD3<Float>(0.200, -0.900, 0.180)
+        p[.shinL] = SIMD3<Float>(0.030, -0.970, -0.220)
+        p[.thighR] = SIMD3<Float>(-0.200, -0.900, 0.180)
+        p[.shinR] = SIMD3<Float>(-0.030, -0.970, -0.220)
+        p[.footLWorld] = SIMD3<Float>(0.050, 0.150, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.050, -0.150, 0.000)
+    }
+
+    /// hitPose
+    static let hitPose = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.020, -0.040)
+        p[.pelvis] = SIMD3<Float>(-0.140, 0.100, 0.050)
+        p[.spine] = SIMD3<Float>(-0.140, 0.050, 0.000)
+        p[.chest] = SIMD3<Float>(-0.160, 0.100, -0.080)
+        p[.neck] = SIMD3<Float>(-0.200, 0.000, 0.000)
+        p[.head] = SIMD3<Float>(-0.220, -0.100, 0.050)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, -0.050)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, 0.050)
+        p[.armUpperL] = SIMD3<Float>(0.550, -0.350, 0.750)
+        p[.armForeL] = SIMD3<Float>(0.250, 0.350, 0.900)
+        p[.armUpperR] = SIMD3<Float>(-0.550, -0.300, 0.750)
+        p[.armForeR] = SIMD3<Float>(-0.150, 0.450, 0.880)
+        p[.thighL] = SIMD3<Float>(0.140, -0.900, 0.340)
+        p[.shinL] = SIMD3<Float>(0.020, -0.960, -0.240)
+        p[.thighR] = SIMD3<Float>(-0.160, -0.840, -0.480)
+        p[.shinR] = SIMD3<Float>(-0.030, -0.920, -0.360)
+        p[.footLWorld] = SIMD3<Float>(0.050, 0.100, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.200, -0.250, 0.000)
+    }
+
+    /// collapsePose
+    static let collapsePose = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.150, 0.000)
+        p[.pelvis] = SIMD3<Float>(0.320, 0.100, 0.050)
+        p[.spine] = SIMD3<Float>(0.280, 0.000, 0.000)
+        p[.chest] = SIMD3<Float>(0.260, 0.000, 0.000)
+        p[.neck] = SIMD3<Float>(0.260, 0.000, 0.000)
+        p[.head] = SIMD3<Float>(0.220, 0.080, 0.000)
+        p[.armUpperL] = SIMD3<Float>(0.550, -0.350, 0.720)
+        p[.armForeL] = SIMD3<Float>(0.250, 0.150, 0.920)
+        p[.armUpperR] = SIMD3<Float>(-0.520, -0.320, 0.760)
+        p[.armForeR] = SIMD3<Float>(-0.120, 0.150, 0.940)
+        p[.thighL] = SIMD3<Float>(0.200, -0.720, 0.520)
+        p[.shinL] = SIMD3<Float>(0.020, -0.520, -0.820)
+        p[.thighR] = SIMD3<Float>(-0.200, -0.660, 0.500)
+        p[.shinR] = SIMD3<Float>(-0.020, -0.600, -0.760)
+        p[.footLWorld] = SIMD3<Float>(0.250, 0.000, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.300, 0.000, 0.000)
+    }
+
+    /// dashPose
+    static let dashPose = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.060, 0.050)
+        p[.pelvis] = SIMD3<Float>(0.280, -0.150, 0.000)
+        p[.spine] = SIMD3<Float>(0.200, 0.050, 0.000)
+        p[.chest] = SIMD3<Float>(0.160, 0.100, 0.000)
+        p[.neck] = SIMD3<Float>(-0.250, 0.000, 0.000)
+        p[.head] = SIMD3<Float>(-0.260, 0.050, 0.000)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, -0.050)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, 0.050)
+        p[.armUpperL] = SIMD3<Float>(0.450, -0.350, -0.820)
+        p[.armForeL] = SIMD3<Float>(0.350, 0.250, -0.850)
+        p[.armUpperR] = SIMD3<Float>(-0.450, -0.300, -0.840)
+        p[.armForeR] = SIMD3<Float>(-0.300, 0.300, -0.850)
+        p[.thighL] = SIMD3<Float>(0.120, -0.800, 0.550)
+        p[.shinL] = SIMD3<Float>(0.020, -0.940, -0.300)
+        p[.thighR] = SIMD3<Float>(-0.120, -0.600, -0.780)
+        p[.shinR] = SIMD3<Float>(-0.020, -0.940, -0.300)
+        p[.footLWorld] = SIMD3<Float>(0.000, 0.050, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.300, -0.500, 0.000)
+    }
+
+    /// sidePose
+    static let sidePose = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(-0.030, -0.020, 0.000)
+        p[.pelvis] = SIMD3<Float>(0.040, -0.100, -0.220)
+        p[.spine] = SIMD3<Float>(0.050, 0.020, -0.140)
+        p[.chest] = SIMD3<Float>(0.040, 0.050, -0.120)
+        p[.neck] = SIMD3<Float>(0.000, 0.000, 0.100)
+        p[.head] = SIMD3<Float>(0.000, 0.000, 0.080)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, -0.050)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, 0.050)
+        p[.armUpperL] = SIMD3<Float>(0.620, -0.550, 0.450)
+        p[.armForeL] = SIMD3<Float>(0.050, 0.500, 0.850)
+        p[.armUpperR] = SIMD3<Float>(-0.400, -0.720, 0.400)
+        p[.armForeR] = SIMD3<Float>(0.200, 0.450, 0.850)
+        p[.thighL] = SIMD3<Float>(0.550, -0.800, 0.100)
+        p[.shinL] = SIMD3<Float>(0.120, -0.970, 0.020)
+        p[.thighR] = SIMD3<Float>(-0.100, -0.960, -0.100)
+        p[.shinR] = SIMD3<Float>(-0.160, -0.940, -0.160)
+        p[.footLWorld] = SIMD3<Float>(0.000, 0.150, 0.100)
+        p[.footRWorld] = SIMD3<Float>(0.050, -0.100, -0.100)
+    }
+
+    /// victoryPoint
+    static let victoryPoint = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.010, 0.000)
+        p[.pelvis] = SIMD3<Float>(0.000, 0.220, 0.000)
+        p[.spine] = SIMD3<Float>(-0.020, 0.060, 0.000)
+        p[.chest] = SIMD3<Float>(-0.030, 0.100, 0.000)
+        p[.neck] = SIMD3<Float>(0.040, -0.080, 0.000)
+        p[.head] = SIMD3<Float>(0.120, -0.160, 0.000)
+        p[.armUpperL] = SIMD3<Float>(0.180, -0.940, 0.100)
+        p[.armForeL] = SIMD3<Float>(-0.550, 0.050, 0.780)
+        p[.armUpperR] = SIMD3<Float>(-0.160, 0.420, 0.880)
+        p[.armForeR] = SIMD3<Float>(0.000, 0.780, 0.600)
+        p[.thighL] = SIMD3<Float>(0.100, -0.980, 0.060)
+        p[.shinL] = SIMD3<Float>(0.020, -0.990, 0.030)
+        p[.thighR] = SIMD3<Float>(-0.120, -0.970, -0.120)
+        p[.shinR] = SIMD3<Float>(-0.020, -0.990, -0.040)
+        p[.footLWorld] = SIMD3<Float>(0.000, 0.150, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.000, -0.150, 0.000)
+    }
+
+    /// victoryRaise
+    static let victoryRaise = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.010, 0.000)
+        p[.pelvis] = SIMD3<Float>(0.000, 0.280, 0.000)
+        p[.spine] = SIMD3<Float>(-0.030, 0.080, 0.000)
+        p[.chest] = SIMD3<Float>(-0.050, 0.120, 0.000)
+        p[.neck] = SIMD3<Float>(-0.020, -0.100, 0.000)
+        p[.head] = SIMD3<Float>(-0.060, -0.160, 0.000)
+        p[.armUpperL] = SIMD3<Float>(0.200, -0.920, 0.120)
+        p[.armForeL] = SIMD3<Float>(-0.500, 0.100, 0.800)
+        p[.armUpperR] = SIMD3<Float>(-0.220, 0.820, 0.220)
+        p[.armForeR] = SIMD3<Float>(-0.050, 0.950, 0.100)
+        p[.thighL] = SIMD3<Float>(0.100, -0.980, 0.060)
+        p[.shinL] = SIMD3<Float>(0.020, -0.990, 0.020)
+        p[.thighR] = SIMD3<Float>(-0.120, -0.980, -0.080)
+        p[.shinR] = SIMD3<Float>(-0.020, -0.990, -0.040)
+        p[.footLWorld] = SIMD3<Float>(0.000, 0.120, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.000, -0.120, 0.000)
+    }
+
+    /// victoryCross
+    static let victoryCross = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.010, 0.000)
+        p[.pelvis] = SIMD3<Float>(0.000, -0.150, 0.000)
+        p[.spine] = SIMD3<Float>(0.000, 0.050, 0.000)
+        p[.chest] = SIMD3<Float>(0.020, 0.100, 0.000)
+        p[.neck] = SIMD3<Float>(-0.020, 0.020, 0.000)
+        p[.head] = SIMD3<Float>(-0.030, 0.050, 0.000)
+        p[.armUpperL] = SIMD3<Float>(0.100, 0.100, 0.980)
+        p[.armForeL] = SIMD3<Float>(0.000, 0.250, 0.950)
+        p[.armUpperR] = SIMD3<Float>(-0.220, -0.940, 0.100)
+        p[.armForeR] = SIMD3<Float>(0.350, 0.100, 0.800)
+        p[.thighL] = SIMD3<Float>(0.100, -0.980, 0.080)
+        p[.shinL] = SIMD3<Float>(0.020, -0.990, 0.020)
+        p[.thighR] = SIMD3<Float>(-0.120, -0.980, -0.100)
+        p[.shinR] = SIMD3<Float>(-0.020, -0.990, -0.040)
+        p[.footLWorld] = SIMD3<Float>(0.000, 0.100, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.000, -0.100, 0.000)
+    }
+
+    /// victorySpread
+    static let victorySpread = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.010, 0.000)
+        p[.pelvis] = SIMD3<Float>(-0.060, 0.000, 0.000)
+        p[.spine] = SIMD3<Float>(-0.080, 0.000, 0.000)
+        p[.chest] = SIMD3<Float>(-0.100, 0.000, 0.000)
+        p[.neck] = SIMD3<Float>(-0.100, 0.000, 0.000)
+        p[.head] = SIMD3<Float>(-0.150, 0.000, 0.000)
+        p[.armUpperL] = SIMD3<Float>(0.800, 0.200, -0.300)
+        p[.armForeL] = SIMD3<Float>(0.550, 0.720, 0.200)
+        p[.armUpperR] = SIMD3<Float>(-0.800, 0.200, -0.300)
+        p[.armForeR] = SIMD3<Float>(-0.550, 0.720, 0.200)
+        p[.thighL] = SIMD3<Float>(0.180, -0.960, 0.100)
+        p[.shinL] = SIMD3<Float>(0.030, -0.990, 0.000)
+        p[.thighR] = SIMD3<Float>(-0.180, -0.960, -0.100)
+        p[.shinR] = SIMD3<Float>(-0.030, -0.990, 0.000)
+        p[.footLWorld] = SIMD3<Float>(0.000, 0.250, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.000, -0.250, 0.000)
+    }
+
+    /// superWind
+    static let superWind = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.060, -0.020)
+        p[.pelvis] = SIMD3<Float>(0.160, 0.300, 0.000)
+        p[.spine] = SIMD3<Float>(0.140, 0.100, 0.000)
+        p[.chest] = SIMD3<Float>(0.100, 0.280, -0.060)
+        p[.neck] = SIMD3<Float>(-0.100, 0.000, 0.000)
+        p[.head] = SIMD3<Float>(-0.120, 0.000, 0.000)
+        p[.armUpperL] = SIMD3<Float>(0.700, -0.350, -0.620)
+        p[.armForeL] = SIMD3<Float>(0.350, 0.400, 0.850)
+        p[.armUpperR] = SIMD3<Float>(-0.720, -0.300, -0.620)
+        p[.armForeR] = SIMD3<Float>(-0.250, 0.400, 0.880)
+        p[.thighL] = SIMD3<Float>(0.220, -0.780, 0.380)
+        p[.shinL] = SIMD3<Float>(0.030, -0.940, -0.300)
+        p[.thighR] = SIMD3<Float>(-0.220, -0.780, -0.300)
+        p[.shinR] = SIMD3<Float>(-0.030, -0.900, -0.380)
+        p[.footLWorld] = SIMD3<Float>(0.050, 0.100, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.120, -0.300, 0.000)
+    }
+
+    /// superHit
+    static let superHit = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.040, 0.070)
+        p[.pelvis] = SIMD3<Float>(0.100, -0.380, 0.000)
+        p[.spine] = SIMD3<Float>(0.100, 0.060, 0.000)
+        p[.chest] = SIMD3<Float>(0.080, 0.340, 0.000)
+        p[.neck] = SIMD3<Float>(-0.040, 0.030, 0.000)
+        p[.head] = SIMD3<Float>(-0.050, 0.080, 0.000)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, 0.120)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, -0.120)
+        p[.armUpperL] = SIMD3<Float>(0.100, -0.050, 0.990)
+        p[.armForeL] = SIMD3<Float>(0.000, -0.020, 1.000)
+        p[.armUpperR] = SIMD3<Float>(-0.100, -0.050, 0.990)
+        p[.armForeR] = SIMD3<Float>(0.020, 0.000, 1.000)
+        p[.thighL] = SIMD3<Float>(0.140, -0.840, 0.500)
+        p[.shinL] = SIMD3<Float>(0.030, -0.970, -0.180)
+        p[.thighR] = SIMD3<Float>(-0.140, -0.820, -0.520)
+        p[.shinR] = SIMD3<Float>(-0.030, -0.930, -0.340)
+        p[.footLWorld] = SIMD3<Float>(0.050, 0.100, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.140, -0.320, 0.000)
+    }
+
+    /// standStance
+    static let standStance = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.020, 0.000)
+        p[.pelvis] = SIMD3<Float>(0.040, 0.000, 0.000)
+        p[.spine] = SIMD3<Float>(0.050, 0.000, 0.000)
+        p[.chest] = SIMD3<Float>(0.040, 0.000, 0.000)
+        p[.neck] = SIMD3<Float>(-0.030, 0.000, 0.000)
+        p[.head] = SIMD3<Float>(-0.040, 0.000, 0.000)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, -0.060)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, 0.060)
+        p[.armUpperL] = SIMD3<Float>(0.550, -0.550, 0.620)
+        p[.armForeL] = SIMD3<Float>(-0.100, 0.550, 0.830)
+        p[.armUpperR] = SIMD3<Float>(-0.550, -0.550, 0.620)
+        p[.armForeR] = SIMD3<Float>(0.100, 0.550, 0.830)
+        p[.thighL] = SIMD3<Float>(0.300, -0.920, 0.200)
+        p[.shinL] = SIMD3<Float>(0.060, -0.970, -0.200)
+        p[.thighR] = SIMD3<Float>(-0.300, -0.920, 0.200)
+        p[.shinR] = SIMD3<Float>(-0.060, -0.970, -0.200)
+        p[.footLWorld] = SIMD3<Float>(0.000, 0.200, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.000, -0.200, 0.000)
+    }
+
+    /// standBlock
+    static let standBlock = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.040, 0.000)
+        p[.pelvis] = SIMD3<Float>(0.060, 0.000, 0.000)
+        p[.spine] = SIMD3<Float>(0.100, 0.000, 0.000)
+        p[.chest] = SIMD3<Float>(0.100, 0.000, 0.000)
+        p[.neck] = SIMD3<Float>(0.060, 0.000, 0.000)
+        p[.head] = SIMD3<Float>(0.050, 0.000, 0.000)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, -0.060)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, 0.060)
+        p[.armUpperL] = SIMD3<Float>(0.220, -0.420, 0.870)
+        p[.armForeL] = SIMD3<Float>(-0.400, 0.800, 0.440)
+        p[.armUpperR] = SIMD3<Float>(-0.220, -0.420, 0.870)
+        p[.armForeR] = SIMD3<Float>(0.400, 0.800, 0.440)
+        p[.thighL] = SIMD3<Float>(0.300, -0.900, 0.240)
+        p[.shinL] = SIMD3<Float>(0.060, -0.950, -0.280)
+        p[.thighR] = SIMD3<Float>(-0.300, -0.900, 0.240)
+        p[.shinR] = SIMD3<Float>(-0.060, -0.950, -0.280)
+        p[.footLWorld] = SIMD3<Float>(0.000, 0.200, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.000, -0.200, 0.000)
+    }
+
+    /// standVictory
+    static let standVictory = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.010, 0.000)
+        p[.pelvis] = SIMD3<Float>(-0.040, 0.000, 0.000)
+        p[.spine] = SIMD3<Float>(-0.030, 0.080, 0.000)
+        p[.chest] = SIMD3<Float>(-0.050, 0.120, 0.000)
+        p[.neck] = SIMD3<Float>(-0.020, -0.100, 0.000)
+        p[.head] = SIMD3<Float>(-0.120, 0.000, 0.000)
+        p[.armUpperL] = SIMD3<Float>(0.750, 0.150, 0.350)
+        p[.armForeL] = SIMD3<Float>(0.450, 0.750, 0.300)
+        p[.armUpperR] = SIMD3<Float>(-0.750, 0.150, 0.350)
+        p[.armForeR] = SIMD3<Float>(-0.450, 0.750, 0.300)
+        p[.thighL] = SIMD3<Float>(0.100, -0.980, 0.060)
+        p[.shinL] = SIMD3<Float>(0.020, -0.990, 0.020)
+        p[.thighR] = SIMD3<Float>(-0.120, -0.980, -0.080)
+        p[.shinR] = SIMD3<Float>(-0.020, -0.990, -0.040)
+        p[.footLWorld] = SIMD3<Float>(0.000, 0.120, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.000, -0.120, 0.000)
+    }
+
+    /// standHit
+    static let standHit = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.020, -0.040)
+        p[.pelvis] = SIMD3<Float>(-0.140, 0.100, 0.050)
+        p[.spine] = SIMD3<Float>(-0.140, 0.050, 0.000)
+        p[.chest] = SIMD3<Float>(-0.160, 0.100, -0.080)
+        p[.neck] = SIMD3<Float>(-0.200, 0.000, 0.000)
+        p[.head] = SIMD3<Float>(-0.220, -0.100, 0.050)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, -0.050)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, 0.050)
+        p[.armUpperL] = SIMD3<Float>(0.650, -0.400, 0.620)
+        p[.armForeL] = SIMD3<Float>(0.350, 0.300, 0.880)
+        p[.armUpperR] = SIMD3<Float>(-0.650, -0.400, 0.620)
+        p[.armForeR] = SIMD3<Float>(-0.350, 0.300, 0.880)
+        p[.thighL] = SIMD3<Float>(0.140, -0.900, 0.340)
+        p[.shinL] = SIMD3<Float>(0.020, -0.960, -0.240)
+        p[.thighR] = SIMD3<Float>(-0.160, -0.840, -0.480)
+        p[.shinR] = SIMD3<Float>(-0.030, -0.920, -0.360)
+        p[.footLWorld] = SIMD3<Float>(0.050, 0.100, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.200, -0.250, 0.000)
+    }
+
+    /// standCrush
+    static let standCrush = FighterPose.make { p in
+        p[.offset] = SIMD3<Float>(0.000, -0.020, 0.000)
+        p[.pelvis] = SIMD3<Float>(0.100, 0.100, 0.060)
+        p[.spine] = SIMD3<Float>(0.160, 0.000, 0.050)
+        p[.chest] = SIMD3<Float>(0.180, 0.000, 0.050)
+        p[.neck] = SIMD3<Float>(0.100, 0.000, 0.000)
+        p[.head] = SIMD3<Float>(0.060, 0.000, 0.050)
+        p[.shoulderL] = SIMD3<Float>(0.000, 0.000, 0.100)
+        p[.shoulderR] = SIMD3<Float>(0.000, 0.000, -0.100)
+        p[.armUpperL] = SIMD3<Float>(0.700, -0.600, 0.350)
+        p[.armForeL] = SIMD3<Float>(0.500, -0.450, 0.750)
+        p[.armUpperR] = SIMD3<Float>(-0.700, -0.600, 0.350)
+        p[.armForeR] = SIMD3<Float>(-0.500, -0.450, 0.750)
+        p[.thighL] = SIMD3<Float>(0.200, -0.900, 0.180)
+        p[.shinL] = SIMD3<Float>(0.030, -0.970, -0.220)
+        p[.thighR] = SIMD3<Float>(-0.200, -0.900, 0.180)
+        p[.shinR] = SIMD3<Float>(-0.030, -0.970, -0.220)
+        p[.footLWorld] = SIMD3<Float>(0.050, 0.150, 0.000)
+        p[.footRWorld] = SIMD3<Float>(0.050, -0.150, 0.000)
+    }
+
+}
+
+/// Builds the per-frame pose for every animation state (body and Stand).
+enum FighterAnimator {
+    static func basePose(_ style: FighterStyle) -> FighterPose {
+        switch style {
+        case .fencer: return FighterPoses.fencerStance
+        case .standStar, .standChariot, .standHierophant, .standWorld: return FighterPoses.standStance
+        default: return FighterPoses.stance
+        }
+    }
+
+    static func idlePose(_ style: FighterStyle, t: Float) -> FighterPose {
+        var p = basePose(style)
+        let isStand = style.isStand
+        let speed: Float = isStand ? 2.2 : 3.0
+        let breath = sin(t * speed)
+        let bob = sin(t * speed + 0.6)
+        let sway = sin(t * 1.3)
+        p[.offset] = p[.offset] + SIMD3<Float>(sway * (isStand ? 0.006 : 0.004), breath * (isStand ? 0.014 : 0.009), 0)
+        p[.spine] = p[.spine] + SIMD3<Float>(breath * 0.025, -sway * 0.03, sway * 0.02)
+        p[.chest] = p[.chest] + SIMD3<Float>(breath * 0.035, sway * 0.05, sway * 0.02)
+        p[.neck] = p[.neck] + SIMD3<Float>(-breath * 0.02, -sway * 0.04, 0)
+        p[.head] = p[.head] + SIMD3<Float>(-breath * 0.025, sway * 0.06, -sway * 0.03)
+        p[.armUpperL] = p[.armUpperL] + SIMD3<Float>(0.02 * bob, 0.025 * breath, 0.03 * sway)
+        p[.armForeL] = p[.armForeL] + SIMD3<Float>(-0.05 * bob, 0.06 * breath, 0)
+        p[.armUpperR] = p[.armUpperR] + SIMD3<Float>(-0.02 * bob, -0.02 * breath, 0.03 * sway)
+        p[.armForeR] = p[.armForeR] + SIMD3<Float>(0.05 * bob, -0.06 * breath, 0)
+        p[.thighL] = p[.thighL] + SIMD3<Float>(0, 0, breath * 0.020)
+        p[.thighR] = p[.thighR] + SIMD3<Float>(0, 0, breath * 0.020)
+        p[.shinL] = p[.shinL] + SIMD3<Float>(0, 0, -breath * 0.015)
+        p[.shinR] = p[.shinR] + SIMD3<Float>(0, 0, -breath * 0.015)
+        return p
+    }
+
+    static func walkPose(_ style: FighterStyle, t: Float, moving: Float) -> FighterPose {
+        var p = basePose(style)
+        let dir: Float = moving >= 0 ? 1 : -1
+        let ph = t * 9.6 * dir
+        let s = sin(ph)
+        let c = cos(ph)
+        let stride: Float = 0.40
+        p[.thighL] = p[.thighL] + SIMD3<Float>(0, 0, s * stride)
+        p[.thighR] = p[.thighR] + SIMD3<Float>(0, 0, -s * stride)
+        p[.shinL] = p[.shinL] + SIMD3<Float>(0, 0, -0.42 * max(0, s))
+        p[.shinR] = p[.shinR] + SIMD3<Float>(0, 0, -0.42 * max(0, -s))
+        p[.footLWorld] = p[.footLWorld] + SIMD3<Float>(-0.18 * max(0, s), 0, 0)
+        p[.footRWorld] = p[.footRWorld] + SIMD3<Float>(-0.18 * max(0, -s), 0, 0)
+        p[.offset] = p[.offset] + SIMD3<Float>(0, abs(c) * 0.014 - 0.008, 0)
+        p[.pelvis] = p[.pelvis] + SIMD3<Float>(0.03, s * 0.08, c * 0.03)
+        p[.spine] = p[.spine] + SIMD3<Float>(0.03, -s * 0.04, -c * 0.02)
+        p[.chest] = p[.chest] + SIMD3<Float>(0.03, -s * 0.10, -c * 0.02)
+        p[.head] = p[.head] + SIMD3<Float>(-0.03, s * 0.05, 0)
+        p[.armUpperL] = p[.armUpperL] + SIMD3<Float>(0, 0, s * 0.16)
+        p[.armUpperR] = p[.armUpperR] + SIMD3<Float>(0, 0, -s * 0.16)
+        p[.armForeL] = p[.armForeL] + SIMD3<Float>(0, -s * 0.08, 0)
+        p[.armForeR] = p[.armForeR] + SIMD3<Float>(0, s * 0.08, 0)
+        return p
+    }
+
+    static func victoryPose(_ style: FighterStyle) -> FighterPose {
+        switch style {
+        case .brawler: return FighterPoses.victoryPoint
+        case .fencer: return FighterPoses.victoryRaise
+        case .kicker: return FighterPoses.victoryCross
+        case .vampire: return FighterPoses.victorySpread
+        case .regal: return FighterPoses.victoryRaise
+        default: return FighterPoses.standVictory
+        }
+    }
+
+    /// Full-body pose for the fighter model.
+    static func bodyPose(anim: FighterAnim, style: FighterStyle, progress p: Float, time t: Float, alt: Bool, moving: Float, lean: Float) -> FighterPose {
+        let base = basePose(style)
+        switch anim {
+        case .idle:
+            return idlePose(style, t: t)
+        case .walk:
+            return walkPose(style, t: t, moving: moving)
+        case .dash:
+            return samplePose([poseKey(0, base), poseKey(0.18, FighterPoses.dashPose), poseKey(0.72, FighterPoses.dashPose), poseKey(1, base)], p)
+        case .sidestep:
+            let k = bell(p, rise: 0.25, hold: 0.55, fall: 1.0)
+            let side = lean >= 0 ? FighterPoses.sidePose : FighterPoses.sidePose.mirrored()
+            return FighterPose.blend(base, side, k)
+        case .light:
+            let hit = alt ? FighterPoses.jabL : FighterPoses.jabR
+            let wind = FighterPose.blend(base, hit, 0.22)
+            return samplePose([poseKey(0, base), poseKey(0.18, wind), poseKey(0.38, hit), poseKey(0.58, hit), poseKey(1, base)], p)
+        case .medium:
+            var wind = FighterPoses.hookWind
+            var hit = FighterPoses.hookHit
+            switch style {
+            case .fencer:
+                wind = FighterPose.blend(base, FighterPoses.crossR, 0.30)
+                hit = alt ? FighterPoses.crossR : FighterPoses.crossL
+            case .kicker:
+                wind = FighterPoses.kickWind
+                hit = FighterPoses.kickMid
+            case .vampire:
+                wind = FighterPoses.crossR
+                hit = FighterPoses.kickMid
+            default:
+                break
+            }
+            return samplePose([poseKey(0, base), poseKey(0.24, wind), poseKey(0.44, hit), poseKey(0.62, hit), poseKey(1, base)], p)
+        case .heavy:
+            switch style {
+            case .kicker:
+                return samplePose([poseKey(0, base), poseKey(0.26, FighterPoses.kickWind), poseKey(0.46, FighterPoses.kickHit), poseKey(0.66, FighterPoses.kickHit), poseKey(1, base)], p)
+            case .fencer:
+                return samplePose([poseKey(0, base), poseKey(0.24, FighterPoses.superWind), poseKey(0.46, FighterPoses.crossR), poseKey(0.66, FighterPoses.crossR), poseKey(1, base)], p)
+            case .vampire, .regal:
+                return samplePose([poseKey(0, base), poseKey(0.24, FighterPoses.crossR), poseKey(0.46, FighterPoses.hookHit), poseKey(0.64, FighterPoses.kickMid), poseKey(1, base)], p)
+            default:
+                return samplePose([poseKey(0, base), poseKey(0.24, FighterPoses.hookWind), poseKey(0.46, FighterPoses.superHit), poseKey(0.66, FighterPoses.hookHit), poseKey(1, base)], p)
+            }
+        case .flourish:
+            let k = bell(p, rise: 0.22, hold: 0.62, fall: 0.90)
+            var pose = FighterPose.blend(base, FighterPoses.spinKick, k)
+            let spin = -2 * Float.pi * smoothStep(p)
+            pose[.pelvis] = pose[.pelvis] + SIMD3<Float>(0, spin, 0)
+            pose[.offset] = pose[.offset] + SIMD3<Float>(0, 0.04 * k, 0.10 * k * sin(p * .pi))
+            return pose
+        case .barrage:
+            var pose = base
+            let s = sin(t * 44.0)
+            let eL = smoothStep(max(0, s) * 1.35)
+            let eR = smoothStep(max(0, -s) * 1.35)
+            pose[.armUpperL] = base[.armUpperL] + (FighterPoses.jabL[.armUpperL] - base[.armUpperL]) * eL
+            pose[.armForeL] = base[.armForeL] + (FighterPoses.jabL[.armForeL] - base[.armForeL]) * eL
+            pose[.armUpperR] = base[.armUpperR] + (FighterPoses.jabR[.armUpperR] - base[.armUpperR]) * eR
+            pose[.armForeR] = base[.armForeR] + (FighterPoses.jabR[.armForeR] - base[.armForeR]) * eR
+            pose[.pelvis] = base[.pelvis] + SIMD3<Float>(0.03, -0.10 * eL + 0.10 * eR, 0)
+            pose[.spine] = base[.spine] + SIMD3<Float>(0.04, 0.04 * eL - 0.04 * eR, 0)
+            pose[.chest] = base[.chest] + SIMD3<Float>(0.05, 0.16 * eL - 0.16 * eR, 0)
+            pose[.head] = base[.head] + SIMD3<Float>(-0.04 * abs(s), 0.05 * eL - 0.05 * eR, 0)
+            pose[.offset] = base[.offset] + SIMD3<Float>(0, 0.008 * abs(s), 0.03 + 0.02 * abs(s))
+            pose[.thighL] = base[.thighL] + SIMD3<Float>(0, 0, 0.12)
+            pose[.shinL] = base[.shinL] + SIMD3<Float>(0, 0, -0.06)
+            return pose
+        case .block:
+            var pose = FighterPoses.blockPose
+            let j = sin(t * 26.0) * 0.004
+            pose[.offset] = pose[.offset] + SIMD3<Float>(0, j, 0)
+            pose[.chest] = pose[.chest] + SIMD3<Float>(sin(t * 3.0) * 0.02, 0, 0)
+            pose[.armForeL] = pose[.armForeL] + SIMD3<Float>(0, sin(t * 22.0) * 0.02, 0)
+            pose[.armForeR] = pose[.armForeR] + SIMD3<Float>(0, -sin(t * 22.0) * 0.02, 0)
+            return pose
+        case .guardCrush:
+            var pose = FighterPoses.crushPose
+            let w = t * 8.5
+            pose[.pelvis] = pose[.pelvis] + SIMD3<Float>(cos(w * 1.1) * 0.08, sin(w * 0.9) * 0.16, sin(w) * 0.14)
+            pose[.spine] = pose[.spine] + SIMD3<Float>(0, sin(w * 0.7) * 0.10, sin(w + 0.5) * 0.08)
+            pose[.chest] = pose[.chest] + SIMD3<Float>(0, sin(w * 0.8) * 0.10, sin(w + 0.9) * 0.08)
+            pose[.head] = pose[.head] + SIMD3<Float>(sin(w * 1.2) * 0.12, sin(w * 0.9) * 0.20, sin(w) * 0.14)
+            pose[.offset] = pose[.offset] + SIMD3<Float>(sin(w) * 0.020, 0, 0)
+            pose[.armUpperL] = pose[.armUpperL] + SIMD3<Float>(0, 0.10 * sin(w * 1.3), 0.10 * sin(w))
+            pose[.armUpperR] = pose[.armUpperR] + SIMD3<Float>(0, -0.10 * sin(w * 1.3), 0.10 * sin(w))
+            pose[.armForeL] = pose[.armForeL] + SIMD3<Float>(0, 0.12 * sin(w * 1.7), 0)
+            pose[.armForeR] = pose[.armForeR] + SIMD3<Float>(0, -0.12 * sin(w * 1.7), 0)
+            return pose
+        case .hitstun:
+            let decay = max(0, 1 - p)
+            let k = smoothStep(min(1, decay * 1.15))
+            var pose = FighterPose.blend(base, FighterPoses.hitPose, k)
+            pose[.chest] = pose[.chest] + SIMD3<Float>(0, 0, sin(t * 44.0) * 0.05 * k)
+            pose[.head] = pose[.head] + SIMD3<Float>(sin(t * 50.0) * 0.04 * k, sin(t * 31.0) * 0.06 * k, 0)
+            pose[.offset] = pose[.offset] + SIMD3<Float>(0, 0, 0.02 * k)
+            return pose
+        case .ko:
+            var limp = FighterPoses.collapsePose
+            limp[.armUpperL] = SIMD3<Float>(0.50, -0.60, 0.62)
+            limp[.armForeL] = SIMD3<Float>(0.36, -0.50, 0.79)
+            limp[.armUpperR] = SIMD3<Float>(-0.50, -0.60, 0.62)
+            limp[.armForeR] = SIMD3<Float>(-0.36, -0.50, 0.79)
+            limp[.head] = SIMD3<Float>(0.30, 0.25, 0.12)
+            return samplePose([poseKey(0, FighterPoses.hitPose), poseKey(0.38, FighterPoses.collapsePose), poseKey(1, limp)], p)
+        case .victory:
+            var pose = victoryPose(style)
+            let sway = sin(t * 1.4)
+            let breath = sin(t * 2.4)
+            pose[.chest] = pose[.chest] + SIMD3<Float>(breath * 0.02, sway * 0.03, 0)
+            pose[.head] = pose[.head] + SIMD3<Float>(-breath * 0.02, sway * 0.10, 0)
+            pose[.offset] = pose[.offset] + SIMD3<Float>(0, breath * 0.008, 0)
+            pose[.armUpperL] = pose[.armUpperL] + SIMD3<Float>(0, breath * 0.02, sway * 0.02)
+            pose[.armUpperR] = pose[.armUpperR] + SIMD3<Float>(0, breath * 0.02, -sway * 0.02)
+            return pose
+        case .hha, .gha:
+            let finisher = anim == .gha ? FighterPoses.hookHit : FighterPoses.superHit
+            return samplePose([poseKey(0, base), poseKey(0.20, FighterPoses.superWind), poseKey(0.40, FighterPoses.superHit), poseKey(0.58, finisher), poseKey(0.74, finisher), poseKey(1, base)], p)
+        }
+    }
+
+    /// Full-body pose for the Stand model.
+    static func standPose(anim: FighterAnim, style: FighterStyle, progress p: Float, time t: Float, alt: Bool) -> FighterPose {
+        let base = FighterPoses.standStance
+        switch anim {
+        case .idle, .walk:
+            var pose = base
+            let breath = sin(t * 2.2)
+            let bob = sin(t * 2.2 + 0.6)
+            let sway = sin(t * 1.3)
+            pose[.offset] = base[.offset] + SIMD3<Float>(sway * 0.006, breath * 0.016, 0)
+            pose[.chest] = base[.chest] + SIMD3<Float>(breath * 0.03, sway * 0.05, 0)
+            pose[.head] = base[.head] + SIMD3<Float>(-breath * 0.025, sway * 0.06, 0)
+            pose[.armUpperL] = base[.armUpperL] + SIMD3<Float>(0, 0.03 * bob, 0.03 * sway)
+            pose[.armForeL] = base[.armForeL] + SIMD3<Float>(-0.04 * bob, 0.05 * breath, 0)
+            pose[.armUpperR] = base[.armUpperR] + SIMD3<Float>(0, -0.03 * bob, 0.03 * sway)
+            pose[.armForeR] = base[.armForeR] + SIMD3<Float>(0.04 * bob, -0.05 * breath, 0)
+            return pose
+        case .light:
+            let hit = alt ? FighterPoses.jabR : FighterPoses.jabL
+            return samplePose([poseKey(0, base), poseKey(0.18, FighterPose.blend(base, hit, 0.25)), poseKey(0.38, hit), poseKey(0.58, hit), poseKey(1, base)], p)
+        case .medium:
+            let hit = alt ? FighterPoses.crossL : FighterPoses.crossR
+            return samplePose([poseKey(0, base), poseKey(0.24, FighterPoses.hookWind), poseKey(0.44, hit), poseKey(0.62, hit), poseKey(1, base)], p)
+        case .heavy, .flourish:
+            return samplePose([poseKey(0, base), poseKey(0.24, FighterPoses.superWind), poseKey(0.46, FighterPoses.superHit), poseKey(0.64, FighterPoses.superHit), poseKey(1, base)], p)
+        case .hha, .gha:
+            return samplePose([poseKey(0, base), poseKey(0.18, FighterPoses.superWind), poseKey(0.38, FighterPoses.superHit), poseKey(0.56, FighterPoses.hookHit), poseKey(0.74, FighterPoses.superHit), poseKey(1, base)], p)
+        case .barrage:
+            var pose = base
+            let s = sin(t * 48.0)
+            let eL = smoothStep(max(0, s) * 1.4)
+            let eR = smoothStep(max(0, -s) * 1.4)
+            pose[.armUpperL] = base[.armUpperL] + (FighterPoses.jabL[.armUpperL] - base[.armUpperL]) * eL
+            pose[.armForeL] = base[.armForeL] + (FighterPoses.jabL[.armForeL] - base[.armForeL]) * eL
+            pose[.armUpperR] = base[.armUpperR] + (FighterPoses.jabR[.armUpperR] - base[.armUpperR]) * eR
+            pose[.armForeR] = base[.armForeR] + (FighterPoses.jabR[.armForeR] - base[.armForeR]) * eR
+            pose[.chest] = base[.chest] + SIMD3<Float>(0.05, 0.20 * eL - 0.20 * eR, 0)
+            pose[.pelvis] = base[.pelvis] + SIMD3<Float>(0.03, -0.12 * eL + 0.12 * eR, 0)
+            pose[.head] = base[.head] + SIMD3<Float>(-0.04 * abs(s), 0.06 * eL - 0.06 * eR, 0)
+            pose[.offset] = base[.offset] + SIMD3<Float>(0, 0.012 * abs(s), 0.04 + 0.03 * abs(s))
+            pose[.armUpperL] = pose[.armUpperL] + SIMD3<Float>(0, 0.10 * abs(s), 0)
+            pose[.armUpperR] = pose[.armUpperR] + SIMD3<Float>(0, 0.10 * abs(s), 0)
+            return pose
+        case .block:
+            var pose = FighterPoses.standBlock
+            pose[.offset] = pose[.offset] + SIMD3<Float>(0, sin(t * 26.0) * 0.004, 0)
+            pose[.chest] = pose[.chest] + SIMD3<Float>(sin(t * 3.0) * 0.02, 0, 0)
+            return pose
+        case .guardCrush:
+            var pose = FighterPoses.standCrush
+            let w = t * 8.5
+            pose[.pelvis] = pose[.pelvis] + SIMD3<Float>(cos(w * 1.1) * 0.08, sin(w * 0.9) * 0.16, sin(w) * 0.14)
+            pose[.spine] = pose[.spine] + SIMD3<Float>(0, sin(w * 0.7) * 0.10, sin(w + 0.5) * 0.08)
+            pose[.chest] = pose[.chest] + SIMD3<Float>(0, sin(w * 0.8) * 0.10, sin(w + 0.9) * 0.08)
+            pose[.head] = pose[.head] + SIMD3<Float>(sin(w * 1.2) * 0.12, sin(w * 0.9) * 0.20, 0)
+            pose[.offset] = pose[.offset] + SIMD3<Float>(sin(w) * 0.020, 0, 0)
+            pose[.armUpperL] = pose[.armUpperL] + SIMD3<Float>(0, 0.12 * sin(w * 1.3), 0.10 * sin(w))
+            pose[.armUpperR] = pose[.armUpperR] + SIMD3<Float>(0, -0.12 * sin(w * 1.3), 0.10 * sin(w))
+            return pose
+        case .hitstun:
+            let decay = max(0, 1 - p)
+            let k = smoothStep(min(1, decay * 1.15))
+            var pose = FighterPose.blend(base, FighterPoses.standHit, k)
+            pose[.chest] = pose[.chest] + SIMD3<Float>(0, 0, sin(t * 44.0) * 0.05 * k)
+            pose[.head] = pose[.head] + SIMD3<Float>(sin(t * 50.0) * 0.04 * k, sin(t * 31.0) * 0.06 * k, 0)
+            return pose
+        case .ko:
+            return samplePose([poseKey(0, FighterPoses.standHit), poseKey(1, FighterPoses.standCrush)], p)
+        case .victory:
+            var pose = FighterPoses.standVictory
+            let sway = sin(t * 1.4)
+            let breath = sin(t * 2.4)
+            pose[.chest] = pose[.chest] + SIMD3<Float>(breath * 0.02, sway * 0.04, 0)
+            pose[.head] = pose[.head] + SIMD3<Float>(-breath * 0.02, sway * 0.10, 0)
+            pose[.offset] = pose[.offset] + SIMD3<Float>(0, breath * 0.012, 0)
+            return pose
+        case .dash:
+            return samplePose([poseKey(0, base), poseKey(0.25, FighterPoses.dashPose), poseKey(0.75, FighterPoses.dashPose), poseKey(1, base)], p)
+        case .sidestep:
+            let k = bell(p, rise: 0.25, hold: 0.55, fall: 1.0)
+            return FighterPose.blend(base, FighterPoses.sidePose, k)
+        }
+    }
+}
+
+// MARK: - Animated fighter rig (real GLB models with skinned skeletons + procedural animation)
+
+/// One fighter: GLB body and Stand from `ModelCache`, each with an auto-generated skeleton
+/// driven by the pose animation system. Procedural figures remain as fallback for characters
+/// without a GLB (and for the ghost Stand).
 final class FighterRig {
     let root = SCNNode()
     private let body = SCNNode()
@@ -558,9 +1708,13 @@ final class FighterRig {
     private var modelNode: SCNNode?
     private var standModel: SCNNode?
     private var standMaterials: [SCNMaterial] = []
+    private var bodySkel: SkeletonRig?
+    private var standSkel: SkeletonRig?
+    private var bodyStyle: FighterStyle = .brawler
+    private var standStyle: FighterStyle = .standStar
     private var userKey: String = ""
     private var standKey: String = ""
-    private var embedded: EmbeddedClipPlayer?
+    private var bodyHeight: Float = 1.9
 
     var standGlow: Float = 1.0
     private(set) var anim: FighterAnim = .idle
@@ -569,6 +1723,7 @@ final class FighterRig {
     private var movingSign: Float = 0
     private var leanDir: Float = 1
     private var twistSign: Float = 1
+    private var stepIndex: Int = 0
     private let phaseOffset: Float = Float.random(in: 0..<6.28)
 
     /// Stand offset behind the user (+Z) and to the shoulder (+X) so meshes never clip.
@@ -638,18 +1793,19 @@ final class FighterRig {
         skinColor = UIColor(red: 0.96, green: 0.80, blue: 0.68, alpha: 1)
         userKey = def.rigKey
         standKey = def.standKey ?? ""
+        bodyStyle = FighterStyle.body(for: def.rigKey)
+        standStyle = FighterStyle.stand(for: def.standKey ?? def.rigKey)
 
         modelNode?.removeFromParentNode()
         modelNode = nil
-        embedded = nil
+        bodySkel = nil
         if def.rigKey != "boss", let loaded = ModelCache.model(userKey: def.rigKey, role: role) {
             modelHolder.addChildNode(loaded.node)
             modelNode = loaded.node
+            bodySkel = SkeletonRig(model: loaded)
+            bodyHeight = loaded.height
             let file = ModelCatalog.character(for: def.rigKey)?.fighter?.file ?? "?"
-            embedded = EmbeddedClipPlayer(model: loaded, characterID: def.rigKey, file: file, preferred: ["idle", "stand", "breath"])
-            if embedded == nil {
-                print("[AnimationLoad] characterID=\(def.rigKey) file=\(file) clipCount=0 (no embedded clip; procedural animation only)")
-            }
+            print("[AnimationLoad] characterID=\(def.rigKey) file=\(file) clipCount=0 rig=skeletal bones=\(loaded.bones.count) style=\(bodyStyle.label) anims=idle|walk|dash|sidestep|light|medium|heavy|flourish|barrage|block|guardCrush|hitstun|ko|victory|hha|gha")
             print("[FighterRig] userKey=\(def.rigKey) fighterModel=GLB")
         } else {
             print("[FighterRig] userKey=\(def.rigKey) fighterModel=PROCEDURAL (no GLB loaded)")
@@ -658,6 +1814,7 @@ final class FighterRig {
         standModel?.removeFromParentNode()
         standModel = nil
         standMaterials = []
+        standSkel = nil
         if let sk = def.standKey, let loaded = ModelCache.standModel(standKey: sk, role: "stand") {
             loaded.node.enumerateHierarchy { n, _ in
                 guard let geometry = n.geometry else { return }
@@ -667,8 +1824,9 @@ final class FighterRig {
             }
             standPivot.addChildNode(loaded.node)
             standModel = loaded.node
+            standSkel = SkeletonRig(model: loaded)
             let file = ModelCatalog.character(for: sk)?.stand?.file ?? "?"
-            print("[FighterRig] standKey=\(sk) standModel=GLB file=\(file) clips=\(loaded.clips.count)")
+            print("[FighterRig] standKey=\(sk) standModel=GLB file=\(file) rig=skeletal bones=\(loaded.bones.count) style=\(standStyle.label)")
         } else {
             print("[FighterRig] standKey=\(def.standKey ?? "") standModel=PROCEDURAL (no GLB file for this Stand)")
         }
@@ -736,8 +1894,9 @@ final class FighterRig {
     // MARK: Animation control
 
     func play(_ next: FighterAnim, duration: Float = 0) {
-        if next == .light || next == .medium || next == .flourish || next == .barrage {
+        if next == .light || next == .medium || next == .heavy || next == .flourish || next == .barrage {
             twistSign = -twistSign
+            stepIndex += 1
         }
         anim = next
         animTime = 0
@@ -772,8 +1931,9 @@ final class FighterRig {
         anim = .idle
         animTime = 0
         animDuration = 0
+        stepIndex = 0
         body.simdPosition = SIMD3<Float>(repeating: 0)
-        body.simdOrientation = simd_quatf(angle: 0, axis: SIMD3<Float>(0, 1, 0))
+        body.simdOrientation = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
         body.simdScale = SIMD3<Float>(repeating: 1)
         standPivot.isHidden = false
         standGlow = 1
@@ -784,6 +1944,10 @@ final class FighterRig {
     // MARK: World helpers
 
     func fistWorldPosition(left: Bool) -> SCNVector3 {
+        if let rig = bodySkel {
+            let bone = left ? rig.handLeftBone : rig.handRightBone
+            return bone.convertPosition(SCNVector3(0, 0, 0), to: nil)
+        }
         if standGlow > 0.35 && !standPivot.isHidden {
             return standPivot.convertPosition(SCNVector3(left ? -0.26 : 0.26, 1.26, -0.85), to: nil)
         }
@@ -791,12 +1955,16 @@ final class FighterRig {
     }
 
     func standFistWorldPosition(left: Bool) -> SCNVector3 {
+        if let rig = standSkel {
+            let bone = left ? rig.handLeftBone : rig.handRightBone
+            return bone.convertPosition(SCNVector3(0, 0, 0), to: nil)
+        }
         return standPivot.convertPosition(SCNVector3(left ? -0.26 : 0.26, 1.26, -0.85), to: nil)
     }
 
     func headWorldPosition() -> SCNVector3 {
-        if modelNode != nil {
-            return body.convertPosition(SCNVector3(0, 1.86, 0), to: nil)
+        if let rig = bodySkel {
+            return rig.headBone.convertPosition(SCNVector3(0, 0.07 * bodyHeight, 0), to: nil)
         }
         if let head = parts?.head {
             return head.convertPosition(SCNVector3(0, 0.3, 0), to: nil)
@@ -821,189 +1989,99 @@ final class FighterRig {
         if dt > 0 {
             animTime += dt
         }
-        if let clip = embedded, anim == .idle || anim == .victory {
-            clip.tick(dt: dt)
+        let t = time + phaseOffset
+        let p = progress
+        let alt = stepIndex % 2 == 0
+
+        // 1. Full-body skeletal poses (stance, punches, kicks, reactions).
+        if let rig = bodySkel {
+            let pose = FighterAnimator.bodyPose(anim: anim, style: bodyStyle, progress: p, time: t, alt: alt, moving: movingSign, lean: leanDir)
+            rig.apply(pose)
+        }
+        if let rig = standSkel {
+            let pose = FighterAnimator.standPose(anim: anim, style: standStyle, progress: p, time: t, alt: alt)
+            rig.apply(pose)
         }
 
-        let t = time + phaseOffset
-        let breath = sin(t * 3.0) * 0.022
-        let sway = sin(t * 1.3) * 0.035
-
-        // Idle base: fighting stance breathing + micro sway.
-        var pos = SIMD3<Float>(0, breath, 0)
-        var eul = SIMD3<Float>(-0.055 + sin(t * 3.0 + 0.5) * 0.016, sway, sin(t * 1.1) * 0.018)
-        var scl = SIMD3<Float>(1.0 + 0.016 - breath * 0.2, 1.0 - 0.016 + breath * 0.25, 1.0)
-
+        // 2. Small root motion for the whole body (step-in, dodge, recoil, knock-out fall).
+        var pos = SIMD3<Float>(repeating: 0)
+        var eul = SIMD3<Float>(repeating: 0)
         switch anim {
-        case .idle:
-            break
-        case .walk:
-            let m = movingSign
-            let stride = abs(sin(t * 9.0))
-            pos.y = stride * 0.055 + breath * 0.4
-            pos.z = -0.05 * m
-            eul.x = -0.13 * m - 0.03
-            eul.z = sin(t * 9.0) * 0.055 * (m >= 0 ? 1 : -0.5)
-            eul.y = sway * 1.2
         case .dash:
             let burst = sin(min(1, progress) * .pi)
-            pos.z = -0.55 * burst
-            pos.y = 0.12 * burst
-            eul.x = -0.45 * burst
-            scl.z = 1.0 + 0.12 * burst
+            pos.z = -0.42 * burst
+            pos.y = 0.05 * burst
+            eul.x = -0.08 * burst
         case .sidestep:
             let arc = sin(progress * .pi)
-            pos.x = leanDir * 0.32 * arc
-            pos.z = 0.08 * arc
-            pos.y = 0.06 * arc
-            eul.z = leanDir * 0.34 * arc
-            eul.y = leanDir * 0.25 * arc
+            pos.x = leanDir * 0.26 * arc
+            pos.z = 0.05 * arc
         case .light, .medium, .heavy, .flourish, .hha, .gha:
-            let p = progress
+            let strike = pulse(progress)
             let k: Float
-            let isBig: Bool
             switch anim {
-            case .light: k = 1.0; isBig = false
-            case .medium: k = 1.35; isBig = false
-            case .heavy: k = 1.7; isBig = true
-            case .flourish: k = 1.5; isBig = true
-            case .hha: k = 2.0; isBig = true
-            default: k = 2.2; isBig = true
+            case .heavy: k = 1.25
+            case .flourish: k = 1.35
+            case .hha: k = 1.5
+            case .gha: k = 1.6
+            default: k = 1.0
             }
-            let wind = p < 0.22 ? p / 0.22 : max(0, 1 - (p - 0.22) / 0.22)
-            let strike = pulse(p)
-            pos.z = 0.17 * k * wind - 0.44 * k * strike
-            pos.x = twistSign * 0.10 * k * strike
-            pos.y = 0.02 * wind + 0.11 * k * strike * (isBig ? 0.8 : 0.35)
-            eul.x = 0.13 * wind - 0.24 * strike * min(1.6, k)
-            eul.y = twistSign * (0.42 * wind - 0.64 * strike) * min(1.5, k)
-            eul.z = twistSign * 0.26 * strike * (isBig ? 1.0 : 0.4)
-            scl.z = 1.0 + 0.07 * strike * min(1.8, k)
-            scl.y = 1.0 - 0.05 * wind * (isBig ? 1.4 : 0.8)
+            pos.z = -0.26 * k * strike
+            pos.y = 0.015 * strike
         case .barrage:
-            let vib = sin(t * 62.0)
-            let vib2 = sin(t * 47.0 + 1.3)
-            pos.z = -0.20 + vib * 0.11
-            pos.y = vib2 * 0.035
-            eul.x = -0.15 + vib * 0.03
-            eul.y = vib * 0.24
-            eul.z = vib2 * 0.05
-            scl.z = 1.0 + 0.04 * abs(vib)
-        case .block:
-            pos.z = 0.10 + sin(t * 2.2) * 0.012
-            pos.y = -0.02 + breath
-            eul.x = 0.10
-            eul.y = sway * 0.6
-            scl.y = 0.94
-        case .guardCrush:
-            let w = t * 8.5
-            pos.x = sin(w) * 0.10
-            pos.y = abs(cos(w * 1.3)) * 0.05
-            eul.x = 0.13 + cos(w * 1.1) * 0.10
-            eul.y = sin(w * 0.9) * 0.30
-            eul.z = sin(w) * 0.24
+            pos.z = -0.10 + 0.035 * sin(t * 44.0)
         case .hitstun:
-            let k = max(0, animDuration > 0 ? 1 - animTime / animDuration : 0.5)
-            pos.z = 0.34 * k
-            pos.y = 0.03 * k
-            eul.x = 0.35 * k
-            eul.y = -0.18 * k
-            eul.z = sin(t * 40.0) * 0.07 * k
+            let k = smoothStep(max(0, 1 - progress))
+            pos.z = 0.20 * k
         case .ko:
             let raw = animDuration > 0 ? min(1, animTime / animDuration) : 1
             let fall = raw * raw * (3 - 2 * raw)
-            pos.y = 0.05 * (1 - fall) + 0.17 * fall
-            pos.z = 0.58 * fall
-            eul.x = 1.42 * fall
-            eul.y = 0.18 * fall
-            eul.z = 0.16 * fall
-            scl = SIMD3<Float>(1, 1, 1)
+            pos.y = 0.10 * fall
+            pos.z = 0.44 * fall
+            eul.x = 1.36 * fall
         case .victory:
-            let raw = animDuration > 0 ? min(1, animTime / animDuration) : 1
-            pos.y = 0.07 * (1 - raw) + sin(t * 2.6) * 0.03
-            eul.x = -0.08 + sin(t * 2.6) * 0.02
-            eul.y = sin(t * 1.4) * 0.32
-            scl = SIMD3<Float>(1.02, 1.03, 1.02)
+            pos.y = 0.02 * sin(t * 2.4)
+        default:
+            break
         }
-
         body.simdPosition = pos
-        body.simdOrientation = simd_quatf(eulerAngles: SCNVector3(eul.x, eul.y, eul.z))
-        body.simdScale = scl
+        body.simdOrientation = SkeletonRig.eulerQuat(eul)
+        body.simdScale = SIMD3<Float>(repeating: 1)
 
-        // Procedural fallback limbs (used when a character has no GLB body).
-        if let p = parts, !p.body.isHidden {
-            var lx: Float = 0.38 + 0.06 * sin(t * 2.6)
-            var rx: Float = 0.38 - 0.06 * sin(t * 2.6)
-            var lz: Float = -0.22
-            var rz: Float = 0.22
-            var legSwing: Float = 0
-            var headX: Float = 0
-            switch anim {
-            case .walk:
-                legSwing = sin(t * 10.0) * 0.55 * abs(movingSign)
-            case .dash:
-                legSwing = 0.7
-                lx = 0.8; rx = 0.8
-            case .light, .medium, .heavy, .flourish, .hha, .gha:
-                let strike = pulse(progress)
-                if twistSign >= 0 {
-                    rx = 0.7 + 1.15 * strike
-                    lx = 0.5
-                } else {
-                    lx = 0.7 + 1.15 * strike
-                    rx = 0.5
-                }
-            case .barrage:
-                let b = sin(t * 46.0)
-                if b > 0 { rx = 1.35 + b * 0.2; lx = 0.6 } else { lx = 1.35 - b * 0.2; rx = 0.6 }
-            case .block:
-                lx = 0.95; rx = 0.95; lz = 0.15; rz = -0.15
-            case .guardCrush:
-                lx = 0.5; rx = 0.5; lz = -0.75; rz = 0.75
-            case .hitstun, .ko:
-                lx = 0.45; rx = 0.45; lz = -0.65; rz = 0.65
-            case .victory:
-                lx = -0.15; rx = -0.15; lz = -1.35; rz = 1.35
-                headX = -0.12
-            default:
-                break
-            }
-            p.leftArm.eulerAngles = SCNVector3(lx, 0, lz)
-            p.rightArm.eulerAngles = SCNVector3(rx, 0, rz)
-            p.leftLeg?.eulerAngles = SCNVector3(legSwing, 0, 0)
-            p.rightLeg?.eulerAngles = SCNVector3(-legSwing, 0, 0)
-            p.head.eulerAngles = SCNVector3(headX, sway * 2, 0)
+        // 3. Procedural fallback limbs (used when a character has no GLB body).
+        if let fig = parts, !fig.body.isHidden {
+            applyProceduralLimbs(fig, t: t)
         }
 
-        // Stand: hovers and sways behind the shoulder, lunges on attacks.
+        // 4. Stand anchor: hovers behind the shoulder and lunges with the attack pose.
         let glow = max(0, min(1, standGlow))
         standPivot.isHidden = glow < 0.01
         standPivot.opacity = CGFloat(glow)
         let gs = 1.1 * (0.84 + 0.16 * glow)
         standPivot.scale = SCNVector3(gs, gs, gs)
 
-        var sp = SIMD3<Float>(standBaseX, 0.22 + sin(t * 2.0) * 0.085, standBaseZ + sin(t * 1.3) * 0.04)
-        var se = SIMD3<Float>(-0.05, 0.10 + sin(t * 0.8) * 0.12, 0)
-
+        var sp = SIMD3<Float>(standBaseX, 0.20 + sin(t * 2.0) * 0.085, standBaseZ + sin(t * 1.3) * 0.04)
+        var se = SIMD3<Float>(-0.04, 0.10 + sin(t * 0.8) * 0.12, 0)
+        let lunge: Float = standSkel != nil ? 0.36 : 0.88
         switch anim {
         case .barrage:
-            let vib = sin(t * 62.0)
-            sp = SIMD3<Float>(0.14, 0.34 + sin(t * 47.0) * 0.04, 0.04 + vib * 0.10)
-            se = SIMD3<Float>(-0.18 + vib * 0.04, vib * 0.22, 0)
+            let vib = sin(t * 48.0)
+            sp = SIMD3<Float>(0.24, 0.34 + sin(t * 47.0) * 0.04, 0.10 + vib * 0.06)
+            se = SIMD3<Float>(-0.12 + vib * 0.03, vib * 0.18, 0)
         case .light, .medium, .heavy, .flourish, .hha, .gha:
             let strike = pulse(progress)
             let reach: Float = (anim == .hha || anim == .gha) ? 1.35 : 1.0
-            sp.z = standBaseZ - 0.88 * reach * strike
-            sp.x = standBaseX - 0.42 * strike
-            sp.y = 0.22 + 0.28 * strike
-            se = SIMD3<Float>(-0.15 - 0.12 * strike, 0.38 * twistSign * strike, 0)
+            sp.z = standBaseZ - lunge * reach * strike
+            sp.x = standBaseX - 0.32 * strike
+            sp.y = 0.20 + 0.22 * strike
+            se = SIMD3<Float>(-0.10 - 0.10 * strike, 0.30 * twistSign * strike, 0)
         case .block:
             sp = SIMD3<Float>(0.18, 0.20 + sin(t * 2.0) * 0.03, -0.12)
             se = SIMD3<Float>(0.05, 0.05, 0)
         case .guardCrush, .hitstun:
             spzOffset(&sp, amount: 0.35)
             sp.y = 0.10
-            se = SIMD3<Float>(0.24, 0, sin(t * 9.0) * 0.15)
+            se = SIMD3<Float>(0.20, 0, sin(t * 9.0) * 0.12)
         case .ko:
             let fade = animDuration > 0 ? max(0, 1 - animTime / 0.45) : 0
             standPivot.opacity = CGFloat(glow * fade)
@@ -1019,6 +2097,7 @@ final class FighterRig {
         standPivot.position = SCNVector3(sp.x, sp.y, sp.z)
         standPivot.eulerAngles = SCNVector3(se.x, se.y, se.z)
 
+        // 5. Procedural ghost Stand limbs (Vampire DIO / procedural boss).
         if let g = standParts, !g.body.isHidden {
             let attacking = anim == .barrage
             g.leftArm.eulerAngles = SCNVector3(attacking ? 1.3 + 0.2 * sin(t * 44.0) : 0.55, 0, -0.3)
@@ -1030,15 +2109,68 @@ final class FighterRig {
     private func spzOffset(_ p: inout SIMD3<Float>, amount: Float) {
         p.z += amount
     }
-}
 
-extension simd_quatf {
-    /// Builds a quaternion from SceneKit-style Euler angles (pitch X, yaw Y, roll Z).
-    init(eulerAngles e: SCNVector3) {
-        let qx = simd_quatf(angle: Float(e.x), axis: SIMD3<Float>(1, 0, 0))
-        let qy = simd_quatf(angle: Float(e.y), axis: SIMD3<Float>(0, 1, 0))
-        let qz = simd_quatf(angle: Float(e.z), axis: SIMD3<Float>(0, 0, 1))
-        self = simd_mul(simd_mul(qy, qx), qz)
+    private func applyProceduralLimbs(_ fig: FigureParts, t: Float) {
+        var lx: Float = 0.38 + 0.06 * sin(t * 2.6)
+        var rx: Float = 0.38 - 0.06 * sin(t * 2.6)
+        var lz: Float = -0.22
+        var rz: Float = 0.22
+        var legSwing: Float = 0
+        var headX: Float = 0
+        switch anim {
+        case .walk:
+            legSwing = sin(t * 10.0) * 0.55 * abs(movingSign)
+        case .dash:
+            legSwing = 0.7
+            lx = 0.8
+            rx = 0.8
+        case .light, .medium, .heavy, .flourish, .hha, .gha:
+            let strike = pulse(progress)
+            if twistSign >= 0 {
+                rx = 0.7 + 1.15 * strike
+                lx = 0.5
+            } else {
+                lx = 0.7 + 1.15 * strike
+                rx = 0.5
+            }
+        case .barrage:
+            let b = sin(t * 46.0)
+            if b > 0 {
+                rx = 1.35 + b * 0.2
+                lx = 0.6
+            } else {
+                lx = 1.35 - b * 0.2
+                rx = 0.6
+            }
+        case .block:
+            lx = 0.95
+            rx = 0.95
+            lz = 0.15
+            rz = -0.15
+        case .guardCrush:
+            lx = 0.5
+            rx = 0.5
+            lz = -0.75
+            rz = 0.75
+        case .hitstun, .ko:
+            lx = 0.45
+            rx = 0.45
+            lz = -0.65
+            rz = 0.65
+        case .victory:
+            lx = -0.15
+            rx = -0.15
+            lz = -1.35
+            rz = 1.35
+            headX = -0.12
+        default:
+            break
+        }
+        fig.leftArm.eulerAngles = SCNVector3(lx, 0, lz)
+        fig.rightArm.eulerAngles = SCNVector3(rx, 0, rz)
+        fig.leftLeg?.eulerAngles = SCNVector3(legSwing, 0, 0)
+        fig.rightLeg?.eulerAngles = SCNVector3(-legSwing, 0, 0)
+        fig.head.eulerAngles = SCNVector3(headX, 0, 0)
     }
 }
 
