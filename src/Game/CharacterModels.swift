@@ -145,6 +145,10 @@ enum GLBLoader {
             print("[ModelLoad] characterID=\(characterID) role=\(role) file=\(spec.file) error=read failed: \(error.localizedDescription)")
             return nil
         }
+        let declaredTotal = Int(u32(data, 8))
+        if declaredTotal > data.count {
+            print("[ModelLoad] characterID=\(characterID) role=\(role) file=\(spec.file) note=GLB truncated header=\(declaredTotal) bytes file=\(data.count) bytes; using the bytes that exist")
+        }
         guard let doc = parse(data) else {
             print("[ModelLoad] characterID=\(characterID) role=\(role) file=\(spec.file) error=GLB parse failed (size=\(data.count) bytes)")
             return nil
@@ -180,10 +184,13 @@ enum GLBLoader {
         var bin = Data()
         let binHeader = 20 + jsonLength
         if binHeader + 8 <= data.count {
-            let binLength = Int(u32(data, binHeader))
+            let declaredLength = Int(u32(data, binHeader))
             let binStart = binHeader + 8
-            if binLength > 0, binStart + binLength <= data.count {
-                bin = data.subdata(in: binStart..<(binStart + binLength))
+            // Some uploaded GLBs are cut short: the chunk header declares more bytes than the file has.
+            // Clamp to the bytes that exist so geometry stored before the cut still loads.
+            let take = min(declaredLength, data.count - binStart)
+            if take > 0 {
+                bin = data.subdata(in: binStart..<(binStart + take))
             }
         }
 
